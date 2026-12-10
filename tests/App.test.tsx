@@ -1,16 +1,68 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { App } from "../src/App";
+import { freshGame } from "../src/domain";
 import { IndexedDbRepository } from "../src/persistence";
 import { createGameStore } from "../src/store";
 
 vi.mock("../src/Scene", () => ({ Scene: () => <div aria-label="Комната" /> }));
 
+it("offers an optional next step that changes after care", async () => {
+  const repo = new IndexedDbRepository(`nudge-${crypto.randomUUID()}`);
+  const store = createGameStore(repo);
+  render(<App store={store} />);
+  const suggestion = await screen.findByRole("region", {
+    name: "Идея на сейчас",
+  });
+  expect(suggestion.textContent).toContain("Начать с угощения");
+  fireEvent.click(within(suggestion).getByRole("button"));
+  await waitFor(() => expect(store.getState().game?.hasFed).toBe(true));
+  expect(suggestion.textContent).toContain("Выбрать уголок");
+  await repo.close();
+});
+
+it("uses time-adjusted fullness for the feed hint and availability", async () => {
+  const now = Date.UTC(2026, 8, 14, 12);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  const repo = new IndexedDbRepository(`nudge-decay-${crypto.randomUUID()}`);
+  const stale = freshGame(now - 3 * 60 * 60 * 1000);
+  const legacy = { ...stale, stats: { ...stale.stats, fullness: 95 } };
+  vi.spyOn(repo, "load").mockResolvedValue({
+    game: legacy,
+    recovery: false,
+  });
+  const store = createGameStore(repo, () => now);
+  try {
+    render(<App store={store} />);
+    const suggestion = await screen.findByRole("region", {
+      name: "Идея на сейчас",
+    });
+    expect(suggestion.textContent).toContain("Начать с угощения");
+    expect(
+      within(suggestion).getByRole("button").hasAttribute("disabled"),
+    ).toBe(false);
+    expect(screen.getByLabelText("Сытость").getAttribute("value")).toBe("89");
+  } finally {
+    clock.mockRestore();
+    await repo.close();
+  }
+});
+
 it("completes care → corner → scene → album and restores it on app remount", async () => {
   const repo = new IndexedDbRepository(`ui-${crypto.randomUUID()}`);
   const store = createGameStore(repo);
   const view = render(<App store={store} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Угостить/ }));
+  fireEvent.click(
+    within(
+      await screen.findByRole("region", { name: "Дом питомца" }),
+    ).getByRole("button", { name: /Угостить/ }),
+  );
   await waitFor(() => expect(store.getState().game?.hasFed).toBe(true));
   fireEvent.click(screen.getByRole("button", { name: /Обустроить уголок/ }));
   fireEvent.click(screen.getByRole("button", { name: /Уголок историй/ }));
@@ -44,11 +96,11 @@ it("shows an actionable failure without pretending care succeeded", async () => 
   const repo = new IndexedDbRepository(`ui-${crypto.randomUUID()}`);
   const store = createGameStore(repo);
   render(<App store={store} />);
-  await screen.findByRole("button", { name: /Угостить/ });
+  const home = await screen.findByRole("region", { name: "Дом питомца" });
   vi.spyOn(repo, "save").mockRejectedValueOnce(
     new Error("Хранилище заполнено"),
   );
-  fireEvent.click(screen.getByRole("button", { name: /Угостить/ }));
+  fireEvent.click(within(home).getByRole("button", { name: /Угостить/ }));
   expect((await screen.findByRole("alert")).textContent).toContain(
     "Хранилище заполнено",
   );

@@ -199,6 +199,68 @@ export function canStory(game: Game, story: Story): boolean {
   );
 }
 
+export type Nudge = {
+  type: "feed" | "pet" | "corner" | "story" | "workshop";
+  title: string;
+  detail: string;
+};
+
+export function currentNudge(
+  game: Game,
+  fullness = game.stats.fullness,
+): Nudge {
+  if (!game.hasFed && fullness >= 90)
+    return {
+      type: game.hasPetted ? "corner" : "pet",
+      title: "Сосед уже сыт",
+      detail: game.hasPetted
+        ? "Можно выбрать тихий уголок или просто побыть рядом."
+        : "Не нужно угощать сейчас — можно погладить его или выбрать другой уголок.",
+    };
+  if (game.corner === "bare") {
+    if (!game.hasFed)
+      return {
+        type: "feed",
+        title: "Начать с угощения",
+        detail: "Короткий способ узнать, как сосед реагирует.",
+      };
+    return {
+      type: "corner",
+      title: "Выбрать уголок",
+      detail: "Книга или листья помогут создать настроение.",
+    };
+  }
+  if (game.corner === "reading" && !game.hasFed)
+    return {
+      type: "feed",
+      title: "Сначала угостить соседа",
+      detail: "К чтению можно перейти сразу после еды.",
+    };
+  if (game.corner === "meadow" && !game.hasPetted)
+    return {
+      type: "pet",
+      title: "Рядом будет теплее",
+      detail: "Поглаживание открывает тихий сад.",
+    };
+  if (!game.memories.some((memory) => memory.id === game.corner))
+    return {
+      type: "story",
+      title: "Разделить момент",
+      detail: "Небольшая сцена останется в альбоме.",
+    };
+  if (!game.workshop.artwork)
+    return {
+      type: "workshop",
+      title: "Сделать вещь вместе",
+      detail: "Начните открытку из свободных материалов.",
+    };
+  return {
+    type: "corner",
+    title: "Выбрать настроение",
+    detail: "Меняйте уголок или просто побудьте рядом.",
+  };
+}
+
 export function applyCommand(
   previous: Game,
   command: Command,

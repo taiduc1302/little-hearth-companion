@@ -4,6 +4,7 @@ import {
   advance,
   canStory,
   CORNERS,
+  currentNudge,
   level,
   STORIES,
   type Story,
@@ -76,6 +77,7 @@ export function App({ store }: { store: GameStore }) {
   const disabled = busy || recovery;
   const currentStory = game.corner === "bare" ? undefined : game.corner;
   const ready = currentStory && canStory(game, currentStory);
+  const nudge = currentNudge(game, shown.stats.fullness);
   const exportSave = () => {
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(game, null, 2)], { type: "application/json" }),
@@ -267,6 +269,41 @@ export function App({ store }: { store: GameStore }) {
               <div className="panel">
                 <p className="eyebrow">МАЛЕНЬКИЕ ШАГИ</p>
                 <h2>Обживаемся вместе</h2>
+                <section className="nudge-card" aria-label="Идея на сейчас">
+                  <div>
+                    <p className="eyebrow">СЕЙЧАС РЯДОМ</p>
+                    <h3>{nudge.title}</h3>
+                    <p>{nudge.detail}</p>
+                  </div>
+                  <button
+                    className="primary"
+                    disabled={
+                      disabled ||
+                      (nudge.type === "feed" && shown.stats.fullness >= 90)
+                    }
+                    onClick={() => {
+                      if (nudge.type === "feed" || nudge.type === "pet") {
+                        void dispatch({ type: nudge.type });
+                      } else if (nudge.type === "story" && currentStory) {
+                        void dispatch({ type: "story", value: currentStory });
+                      } else {
+                        setTab(
+                          nudge.type === "workshop" ? "workshop" : "corner",
+                        );
+                      }
+                    }}
+                  >
+                    {nudge.type === "feed"
+                      ? "Угостить"
+                      : nudge.type === "pet"
+                        ? "Погладить"
+                        : nudge.type === "story"
+                          ? "Провести время вместе"
+                          : nudge.type === "workshop"
+                            ? "Открыть мастерскую"
+                            : "Выбрать уголок"}
+                  </button>
+                </section>
                 <button className="primary" onClick={() => setTab("workshop")}>
                   {game.workshop.draft
                     ? "Продолжить открытку"
