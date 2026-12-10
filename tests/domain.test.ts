@@ -62,6 +62,16 @@ describe("meaningful actions and time", () => {
     expect(game.habits.meadow).toEqual([]);
   });
 
+  it("offers a non-feed alternative while fullness is genuinely high", () => {
+    const game = {
+      ...freshGame(NOW),
+      stats: { ...freshGame(NOW).stats, fullness: 95 },
+    };
+    expect(currentNudge(game).type).toBe("pet");
+    expect(currentNudge(game).title).toBe("Сосед уже сыт");
+    expect(currentNudge({ ...game, hasPetted: true }).type).toBe("corner");
+  });
+
   it("requires both care and the right corner", () => {
     const fresh = freshGame(NOW);
     expect(() => command(fresh, { type: "story", value: "reading" })).toThrow();

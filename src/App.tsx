@@ -77,7 +77,7 @@ export function App({ store }: { store: GameStore }) {
   const disabled = busy || recovery;
   const currentStory = game.corner === "bare" ? undefined : game.corner;
   const ready = currentStory && canStory(game, currentStory);
-  const nudge = currentNudge(game);
+  const nudge = currentNudge(game, shown.stats.fullness);
   const exportSave = () => {
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(game, null, 2)], { type: "application/json" }),
@@ -279,7 +279,7 @@ export function App({ store }: { store: GameStore }) {
                     className="primary"
                     disabled={
                       disabled ||
-                      (nudge.type === "feed" && game.stats.fullness >= 90)
+                      (nudge.type === "feed" && shown.stats.fullness >= 90)
                     }
                     onClick={() => {
                       if (nudge.type === "feed" || nudge.type === "pet") {

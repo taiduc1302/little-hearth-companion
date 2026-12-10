@@ -47,6 +47,16 @@ The production build was served locally and opened in Edge and the in-app browse
 - Enter activated the focused hint action; Escape closed Settings. The in-game reduced-motion preference toggled on and remained on after reload. The system-level `prefers-reduced-motion: reduce` preference could not be emulated in this browser.
 - After reload, the saved postcard remained accessible in the workshop, the balance remained 160 coins, and the final hint remained “Выбрать настроение”. Reload returned the navigation to Today as expected.
 
+## PR review follow-up
+
+The owner requested two focused corrections before integration:
+
+- Feed-treat positions now use the same combined in-game/system reduced-motion decision as the rest of the scene. The deterministic motion tests confirm a stable position in reduced mode and movement when motion is enabled.
+- The feed nudge and its disabled state now use the displayed, time-adjusted fullness. When the pet is genuinely full and has not been fed, the nudge offers petting or choosing another corner instead of a disabled feeding action. The App regression uses a fixed clock and a legacy-like save at fullness 95, three hours old; visible fullness decays to 89 and the feed action is available.
+- No save schema, economy, Pixi lifecycle, or technical-reliability behavior was changed.
+
+Follow-up validation: TypeScript passed; all 46 Vitest tests passed across 5 files; production build passed. Prettier passed for every changed source and test file. Repository-wide Prettier still reports the same 11 unrelated files listed above. The build retains the existing Zod/Rollup comment and large renderer-chunk warnings. `git diff --check` passed.
+
 ## Remaining verification limits
 
 Exact requested viewport sizes, system-level reduced-motion emulation, and browser-console inspection remain unverified due to browser-tool limitations. Real mobile devices, assistive technology, and performance on low-end GPUs were not part of this local production-preview run.

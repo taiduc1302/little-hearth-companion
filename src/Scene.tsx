@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Application, Assets, Container, Graphics, Sprite } from "pixi.js";
 import type { Game, Story } from "./domain";
+import { feedTreatY } from "./sceneMotion";
 
 type Props = {
   game: Game;
@@ -156,7 +157,7 @@ export function Scene(props: Props) {
             if (effect === "feed") {
               for (let i = 0; i < 3; i++) {
                 const x = 465 + i * 35;
-                const y = 310 - lift + Math.sin(elapsed * 5 + i) * 5;
+                const y = feedTreatY(elapsed, i, lift, reduced);
                 sparkles
                   .ellipse(x, y, 10, 7)
                   .fill({ color: i === 1 ? 0xb96954 : 0xd99b58, alpha });

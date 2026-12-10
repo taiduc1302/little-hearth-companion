@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { App } from "../src/App";
+import { freshGame } from "../src/domain";
 import { IndexedDbRepository } from "../src/persistence";
 import { createGameStore } from "../src/store";
 
@@ -24,6 +25,33 @@ it("offers an optional next step that changes after care", async () => {
   await waitFor(() => expect(store.getState().game?.hasFed).toBe(true));
   expect(suggestion.textContent).toContain("Выбрать уголок");
   await repo.close();
+});
+
+it("uses time-adjusted fullness for the feed hint and availability", async () => {
+  const now = Date.UTC(2026, 8, 14, 12);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  const repo = new IndexedDbRepository(`nudge-decay-${crypto.randomUUID()}`);
+  const stale = freshGame(now - 3 * 60 * 60 * 1000);
+  const legacy = { ...stale, stats: { ...stale.stats, fullness: 95 } };
+  vi.spyOn(repo, "load").mockResolvedValue({
+    game: legacy,
+    recovery: false,
+  });
+  const store = createGameStore(repo, () => now);
+  try {
+    render(<App store={store} />);
+    const suggestion = await screen.findByRole("region", {
+      name: "Идея на сейчас",
+    });
+    expect(suggestion.textContent).toContain("Начать с угощения");
+    expect(
+      within(suggestion).getByRole("button").hasAttribute("disabled"),
+    ).toBe(false);
+    expect(screen.getByLabelText("Сытость").getAttribute("value")).toBe("89");
+  } finally {
+    clock.mockRestore();
+    await repo.close();
+  }
 });
 
 it("completes care → corner → scene → album and restores it on app remount", async () => {

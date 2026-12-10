@@ -205,7 +205,18 @@ export type Nudge = {
   detail: string;
 };
 
-export function currentNudge(game: Game): Nudge {
+export function currentNudge(
+  game: Game,
+  fullness = game.stats.fullness,
+): Nudge {
+  if (!game.hasFed && fullness >= 90)
+    return {
+      type: game.hasPetted ? "corner" : "pet",
+      title: "Сосед уже сыт",
+      detail: game.hasPetted
+        ? "Можно выбрать тихий уголок или просто побыть рядом."
+        : "Не нужно угощать сейчас — можно погладить его или выбрать другой уголок.",
+    };
   if (game.corner === "bare") {
     if (!game.hasFed)
       return {
