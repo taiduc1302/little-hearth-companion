@@ -1,0 +1,28 @@
+# Agent coordination log
+
+Purpose: preserve implementation handoffs and blockers across independent agent sessions. This is a coordination record, not evidence that an unmerged feature is shipped. The authoritative current product scope remains README.md and ROADMAP.md.
+
+## 2026-12-10 — TR-001: Technical reliability (save import and Pixi lifecycle)
+
+**Status: REPORTED LOCALLY / NOT PUBLISHED / NOT INDEPENDENTLY VERIFIED**
+
+- Source: user-provided Copilot work report, 2026-12-10 (summary only; no private paths or raw session transcript).
+- Owner: implementation agent in its existing local worktree.
+- Local branch reported: `taiduc1302-technical-reliability`.
+- Reported scope: JSON save import with size/schema validation, rejection of future versions, replacement confirmation and atomic backup of previous progress; Pixi cleanup on startup or asset-loading failure; persistence/UI/lifecycle tests and README updates.
+- Reported checks: full Vitest suite 44 passing; final focused tests 16 passing; TypeScript and production build passing; changed-file Prettier passing. Repository-wide format check reports violations in 11 untouched files. The full aggregate check must not be labeled PASS.
+- Reported delivery state: changes uncommitted. Earlier write-approval and pnpm PATH blockers were followed by reported implementation and test execution. Exact final command output, final diff, browser evidence, commit SHA and PR not supplied.
+- Coordinator GitHub observation: main HEAD `283694cfb9de9b4c54dded5d00337bbd575be0c1`; remote branches at inspection were main and chore/ci-dependency-review. No technical-reliability branch or PR was visible. README on main still says import is absent. PR #2 (CI and dependency review) was open. No code changes independently reviewed or tests independently run by coordinator.
+- Historical baseline: docs/qa/verification-0.2.md reports 39/39 tests and formatting PASS in September. Do not treat that historical result as verification of current local work or assume the 11 formatting violations existed on current main without comparing the same tool version and base revision.
+
+### Required next handoff
+1. Preserve the existing worktree; inspect status, base/HEAD and diff. Do not reset, clean, force-push or overwrite parallel agents' changes.
+2. Review import validation, migrations, backup atomicity, revision/concurrent-tab safeguards, cancellation/failure and UI state; verify Pixi partial initialization, asset-loading failure and late cleanup. Add narrowly scoped tests for missing cases.
+3. Run all checks against the final revision using the project's locked dependencies. Record exact commands/results and distinguish baseline formatting debt from new defects; keep unrelated formatting outside this feature unless separately coordinated.
+4. Smoke-test the built app in a real browser, with synthetic saves only: export/import round-trip, cancel replacement, malformed/future/oversized import, backup recovery and reload, normal scene behavior and cleanup as feasible. Record unavailable checks explicitly.
+5. Update the existing QA documentation or add a scoped QA record with test evidence, limitations, branch/base and changed files. Commit the scoped changes, push the existing branch, open/update a PR against main and provide commit SHA/PR URL. Do not merge until reviewed; coordinate with CI PR #2 without editing its scope.
+6. Coordinator reviews the published diff and evidence, then updates this register. Do not redo local implementation in parallel.
+
+## Handoff convention
+
+Every workstream reports: scope, branch, base/head SHA, changed files, commands and exit results, actual browser/device evidence (or not run), open blockers, commit/PR link, next action. Distinguish reported, independently verified, and merged states. Use the existing scoped QA documents for detailed verification; this register links to them rather than duplicating logs. Avoid personal data, credentials and machine-specific paths in this public repository.
