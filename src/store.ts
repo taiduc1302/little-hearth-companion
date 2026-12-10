@@ -1,6 +1,10 @@
 import { createStore } from "zustand/vanilla";
 import { applyCommand, type Command, type Game, type Story } from "./domain";
-import { parseSaveJson, type SaveRepository } from "./persistence";
+import {
+  parseSaveJson,
+  type ImportSnapshot,
+  type SaveRepository,
+} from "./persistence";
 
 type Store = {
   game?: Game;
@@ -14,7 +18,8 @@ type Store = {
   load: () => Promise<void>;
   dispatch: (command: Command) => Promise<void>;
   recover: () => Promise<void>;
-  importSave: (text: string) => Promise<void>;
+  getImportSnapshot: () => Promise<ImportSnapshot>;
+  importSave: (text: string, expected: ImportSnapshot) => Promise<void>;
 };
 const errorText = (error: unknown) =>
   error instanceof Error
@@ -86,12 +91,13 @@ export function createGameStore(
         set({ busy: false });
       }
     },
-    importSave: async (text) => {
+    getImportSnapshot: async () => repository.getImportSnapshot(),
+    importSave: async (text, expected) => {
       if (get().busy) return;
       set({ busy: true, error: undefined });
       try {
         const imported = parseSaveJson(text);
-        const saved = await repository.importSave(imported);
+        const saved = await repository.importSave(imported, expected);
         set({
           game: saved,
           recovery: false,

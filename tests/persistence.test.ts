@@ -130,7 +130,12 @@ describe("IndexedDB persistence and transactional store", () => {
     await replace(name, "current", { ...game, schemaVersion: 3 });
     await expect(repo.load(NOW)).rejects.toThrow("новой версией");
     await expect(repo.recover(0)).rejects.toThrow("новая версия");
-    await expect(repo.importSave(game)).rejects.toThrow("новой версией");
+    await expect(
+      repo.importSave(game, {
+        current: { kind: "valid", revision: game.revision },
+        backup: { kind: "valid", revision: game.revision },
+      }),
+    ).rejects.toThrow("новой версией");
     await expect(repo.load(NOW)).rejects.toThrow("новой версией");
     await repo.close();
   });
@@ -188,15 +193,25 @@ it("imports atomically, advances revision, and preserves the previous save as ba
   const staleRepo = new IndexedDbRepository(name);
   const original = (await repo.load(NOW)).game;
   const stale = (await staleRepo.load(NOW)).game;
+  const staleSnapshot = await staleRepo.getImportSnapshot();
   const previous = await repo.save(
     applyCommand(original, { type: "pet" }, NOW).game,
     original.revision,
   );
+  const staleImport = parseSaveJson(
+    JSON.stringify({ ...original, name: "Устаревший импорт" }),
+  );
+  await expect(
+    staleRepo.importSave(staleImport, staleSnapshot),
+  ).rejects.toBeInstanceOf(SaveConflict);
+  expect((await repo.load(NOW)).game).toEqual(previous);
+
+  const expected = await repo.getImportSnapshot();
   const imported = parseSaveJson(
-    JSON.stringify({ ...original, name: "Перенос" }),
+    JSON.stringify({ ...previous, name: "Перенос" }),
   );
 
-  const saved = await repo.importSave(imported);
+  const saved = await repo.importSave(imported, expected);
   expect(saved.name).toBe("Перенос");
   expect(saved.revision).toBe(previous.revision + 1);
   expect((await repo.load(NOW)).game).toEqual(saved);
@@ -233,9 +248,108 @@ it("rolls back both current and backup when an import write fails", async () => 
       return originalPut.apply(this, args);
     });
 
-  await expect(repo.importSave(imported)).rejects.toThrow("Quota exceeded");
+  await expect(
+    repo.importSave(imported, await repo.getImportSnapshot()),
+  ).rejects.toThrow("Quota exceeded");
   putSpy.mockRestore();
   expect(await repo.load(NOW)).toEqual({ game: original, recovery: false });
   expect(await read(name, "backup")).toBeUndefined();
+  await repo.close();
+});
+
+it("ignores an imported maximum revision and continues normal saves", async () => {
+  const name = unique();
+  const repo = new IndexedDbRepository(name);
+  const store = createGameStore(repo, () => NOW);
+  await store.getState().load();
+  const imported = {
+    ...store.getState().game!,
+    revision: Number.MAX_SAFE_INTEGER,
+  };
+  await store
+    .getState()
+    .importSave(
+      JSON.stringify(imported),
+      await store.getState().getImportSnapshot(),
+    );
+  expect(store.getState().game?.revision).toBe(1);
+  await store.getState().dispatch({ type: "pet" });
+  expect(store.getState().game?.revision).toBe(2);
+  await repo.close();
+
+  const reopened = new IndexedDbRepository(name);
+  expect((await reopened.load(NOW)).game.revision).toBe(2);
+  await reopened.close();
+});
+
+it("refuses a local revision with no safe room for an import and preserves it", async () => {
+  const name = unique();
+  const repo = new IndexedDbRepository(name);
+  const current = {
+    ...freshGame(NOW),
+    revision: Number.MAX_SAFE_INTEGER - 1,
+  };
+  await repo.load(NOW);
+  await replace(name, "current", current);
+  const snapshot = await repo.getImportSnapshot();
+  await expect(repo.importSave(freshGame(NOW), snapshot)).rejects.toThrow(
+    "почти исчерпан",
+  );
+  expect(await read(name, "current")).toEqual(current);
+  await repo.close();
+});
+
+it("quarantines the corrupt current record while importing over a valid backup", async () => {
+  const name = unique();
+  const repo = new IndexedDbRepository(name);
+  const previous = (await repo.load(NOW)).game;
+  await replace(name, "current", { broken: "primary" });
+  await replace(name, "backup", previous);
+  const imported = { ...freshGame(NOW), name: "Из файла" };
+  const saved = await repo.importSave(imported, await repo.getImportSnapshot());
+  expect(saved.name).toBe("Из файла");
+  expect(await read(name, "quarantine")).toEqual({ broken: "primary" });
+  expect(await read(name, "backup")).toEqual(previous);
+  await repo.close();
+});
+
+it("allows a validated import when both stored records are corrupt", async () => {
+  const name = unique();
+  const repo = new IndexedDbRepository(name);
+  await repo.load(NOW);
+  await replace(name, "current", { broken: "primary" });
+  await replace(name, "backup", { broken: "backup" });
+  const snapshot = await repo.getImportSnapshot();
+  expect(snapshot).toEqual({
+    current: { kind: "invalid" },
+    backup: { kind: "invalid" },
+  });
+  const saved = await repo.importSave(
+    { ...freshGame(NOW), name: "Восстановлен" },
+    snapshot,
+  );
+  expect(saved.name).toBe("Восстановлен");
+  expect(await read(name, "quarantine")).toEqual({ broken: "primary" });
+  expect(await read(name, "quarantine:backup")).toEqual({
+    broken: "backup",
+  });
+  await repo.close();
+});
+
+it("rejects import when a future-schema record is in the backup", async () => {
+  const name = unique();
+  const repo = new IndexedDbRepository(name);
+  const current = (await repo.load(NOW)).game;
+  const future = { ...current, schemaVersion: 3 };
+  await replace(name, "backup", future);
+  await expect(repo.getImportSnapshot()).rejects.toThrow("новой версией");
+  await expect(
+    repo.importSave(current, {
+      current: { kind: "valid", revision: current.revision },
+      backup: { kind: "missing" },
+    }),
+  ).rejects.toThrow("новой версией");
+  expect(await read(name, "current")).toEqual(current);
+  expect(await read(name, "backup")).toEqual(future);
   await repo.close();
 });

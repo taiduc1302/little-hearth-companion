@@ -54,6 +54,30 @@ export function App({ store }: { store: GameStore }) {
     if (settings) dialog.current?.showModal();
     else dialog.current?.close();
   }, [settings]);
+  const importSave = async (file?: File) => {
+    if (!file) return;
+    try {
+      if (file.size > 1_000_000)
+        throw new Error("Файл сохранения слишком большой.");
+      const text = await file.text();
+      parseSaveJson(text);
+      const snapshot = await store.getState().getImportSnapshot();
+      if (
+        window.confirm(
+          "Загрузить сохранение и заменить текущее? Текущая игра останется в резервной копии.",
+        )
+      ) {
+        await store.getState().importSave(text, snapshot);
+      }
+    } catch (cause) {
+      store.setState({
+        error:
+          cause instanceof Error
+            ? cause.message
+            : "Не удалось прочитать файл сохранения.",
+      });
+    }
+  };
   if (!game)
     return (
       <main className="loading">
@@ -70,6 +94,24 @@ export function App({ store }: { store: GameStore }) {
             <button onClick={() => void load()} disabled={busy}>
               Попробовать снова
             </button>
+            <button
+              onClick={() => importInput.current?.click()}
+              disabled={busy}
+            >
+              Загрузить сохранение из файла
+            </button>
+            <input
+              ref={importInput}
+              data-testid="import-save"
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                void importSave(file);
+              }}
+            />
           </>
         )}
       </main>
@@ -87,29 +129,6 @@ export function App({ store }: { store: GameStore }) {
     link.download = "little-hearth-save.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-  const importSave = async (file?: File) => {
-    if (!file) return;
-    try {
-      if (file.size > 1_000_000)
-        throw new Error("Файл сохранения слишком большой.");
-      const text = await file.text();
-      parseSaveJson(text);
-      if (
-        window.confirm(
-          "Загрузить сохранение и заменить текущее? Текущая игра останется в резервной копии.",
-        )
-      ) {
-        await store.getState().importSave(text);
-      }
-    } catch (cause) {
-      store.setState({
-        error:
-          cause instanceof Error
-            ? cause.message
-            : "Не удалось прочитать файл сохранения.",
-      });
-    }
   };
   return (
     <div className="shell">
