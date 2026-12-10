@@ -151,23 +151,49 @@ export function Scene(props: Props) {
                 : 0;
           sparkles.clear();
           if (active) {
-            const color =
-              effect === "wash"
-                ? 0xe4f3e9
-                : effect === "feed"
-                  ? 0xeab579
-                  : 0xf3e3a3;
-            for (let i = 0; i < 5; i++) {
-              const x = 360 + i * 64;
-              const y =
-                250 +
-                Math.sin(i * 2) * 25 -
-                (reduced ? 0 : (2.7 - reaction) * 17);
+            const lift = reduced ? 0 : (2.7 - reaction) * 17;
+            const alpha = Math.min(1, reaction);
+            if (effect === "feed") {
+              for (let i = 0; i < 3; i++) {
+                const x = 465 + i * 35;
+                const y = 310 - lift + Math.sin(elapsed * 5 + i) * 5;
+                sparkles
+                  .ellipse(x, y, 10, 7)
+                  .fill({ color: i === 1 ? 0xb96954 : 0xd99b58, alpha });
+                sparkles
+                  .circle(x + 2, y - 5, 2)
+                  .fill({ color: 0x75875e, alpha });
+              }
+            } else if (effect === "pet") {
               sparkles
-                .circle(x, y, effect === "wash" ? 7 : 3 + (i % 3))
-                .fill({ color, alpha: Math.min(1, reaction) });
-            }
-            if (effect === "story" && story === "reading") {
+                .poly([
+                  465, 290, 453, 277, 440, 281, 439, 294, 465, 316, 491, 294,
+                  490, 281, 477, 277,
+                ])
+                .fill({ color: 0xd88983, alpha });
+            } else if (effect === "wash") {
+              for (let i = 0; i < 5; i++) {
+                sparkles
+                  .circle(
+                    430 + i * 34,
+                    330 - (reduced ? 0 : lift * (0.65 + (i % 3) * 0.18)),
+                    5 + (i % 3),
+                  )
+                  .stroke({ color: 0xa5c7c1, width: 2, alpha });
+              }
+            } else if (effect === "rest") {
+              sparkles
+                .circle(500, 300 - lift * 0.35, 18)
+                .fill({ color: 0xe9c77f, alpha });
+              sparkles
+                .circle(509, 292 - lift * 0.35, 16)
+                .fill({ color: 0xe6dcc4, alpha });
+              for (let i = 0; i < 3; i++) {
+                sparkles
+                  .circle(455 + i * 45, 277 - lift * 0.4, 3)
+                  .fill({ color: 0xe9c77f, alpha });
+              }
+            } else if (effect === "story" && story === "reading") {
               sparkles
                 .poly([
                   452, 448, 489, 455, 526, 448, 526, 482, 489, 490, 452, 482,
@@ -177,6 +203,31 @@ export function Scene(props: Props) {
                 .moveTo(489, 456)
                 .lineTo(489, 486)
                 .stroke({ color: 0x9d9478, width: 2 });
+              sparkles
+                .circle(500, 268 - lift * 0.35, 4)
+                .fill({ color: 0xf3e3a3, alpha });
+            } else if (effect === "story" && story === "meadow") {
+              for (let i = 0; i < 4; i++) {
+                const x = 450 + i * 32;
+                const y = 303 - lift * 0.4 + (i % 2) * 12;
+                sparkles
+                  .ellipse(x, y, 5, 11)
+                  .fill({ color: i % 2 ? 0x879c72 : 0xa6b587, alpha });
+                sparkles
+                  .moveTo(x - 6, y + 12)
+                  .lineTo(x + 7, y - 11)
+                  .stroke({ color: 0x728a68, width: 1, alpha });
+              }
+            } else {
+              for (let i = 0; i < 4; i++) {
+                sparkles
+                  .circle(
+                    390 + i * 70,
+                    260 + Math.sin(i * 2) * 20 - lift,
+                    3 + (i % 2),
+                  )
+                  .fill({ color: 0xf3e3a3, alpha });
+              }
             }
           }
         });

@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { IndexedDbRepository } from "../src/persistence";
@@ -6,11 +12,29 @@ import { createGameStore } from "../src/store";
 
 vi.mock("../src/Scene", () => ({ Scene: () => <div aria-label="Комната" /> }));
 
+it("offers an optional next step that changes after care", async () => {
+  const repo = new IndexedDbRepository(`nudge-${crypto.randomUUID()}`);
+  const store = createGameStore(repo);
+  render(<App store={store} />);
+  const suggestion = await screen.findByRole("region", {
+    name: "Идея на сейчас",
+  });
+  expect(suggestion.textContent).toContain("Начать с угощения");
+  fireEvent.click(within(suggestion).getByRole("button"));
+  await waitFor(() => expect(store.getState().game?.hasFed).toBe(true));
+  expect(suggestion.textContent).toContain("Выбрать уголок");
+  await repo.close();
+});
+
 it("completes care → corner → scene → album and restores it on app remount", async () => {
   const repo = new IndexedDbRepository(`ui-${crypto.randomUUID()}`);
   const store = createGameStore(repo);
   const view = render(<App store={store} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Угостить/ }));
+  fireEvent.click(
+    within(
+      await screen.findByRole("region", { name: "Дом питомца" }),
+    ).getByRole("button", { name: /Угостить/ }),
+  );
   await waitFor(() => expect(store.getState().game?.hasFed).toBe(true));
   fireEvent.click(screen.getByRole("button", { name: /Обустроить уголок/ }));
   fireEvent.click(screen.getByRole("button", { name: /Уголок историй/ }));
@@ -44,11 +68,11 @@ it("shows an actionable failure without pretending care succeeded", async () => 
   const repo = new IndexedDbRepository(`ui-${crypto.randomUUID()}`);
   const store = createGameStore(repo);
   render(<App store={store} />);
-  await screen.findByRole("button", { name: /Угостить/ });
+  const home = await screen.findByRole("region", { name: "Дом питомца" });
   vi.spyOn(repo, "save").mockRejectedValueOnce(
     new Error("Хранилище заполнено"),
   );
-  fireEvent.click(screen.getByRole("button", { name: /Угостить/ }));
+  fireEvent.click(within(home).getByRole("button", { name: /Угостить/ }));
   expect((await screen.findByRole("alert")).textContent).toContain(
     "Хранилище заполнено",
   );
