@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyCommand } from "../src/domain";
-import { IndexedDbRepository, SaveConflict } from "../src/persistence";
+import { applyCommand, freshGame } from "../src/domain";
+import {
+  IndexedDbRepository,
+  parseSaveJson,
+  SaveConflict,
+} from "../src/persistence";
 import { createGameStore } from "../src/store";
 
 const NOW = Date.UTC(2026, 8, 14, 12);
@@ -16,6 +20,25 @@ async function replace(name: string, key: string, value: unknown) {
         resolve();
       };
       tx.onabort = () => reject(tx.error);
+    };
+  });
+}
+async function read(name: string, key: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(name, 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction("saves", "readonly");
+      const request = tx.objectStore("saves").get(key);
+      tx.oncomplete = () => {
+        db.close();
+        resolve(request.result);
+      };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error);
+      };
     };
   });
 }
@@ -107,6 +130,8 @@ describe("IndexedDB persistence and transactional store", () => {
     await replace(name, "current", { ...game, schemaVersion: 3 });
     await expect(repo.load(NOW)).rejects.toThrow("новой версией");
     await expect(repo.recover(0)).rejects.toThrow("новая версия");
+    await expect(repo.importSave(game)).rejects.toThrow("новой версией");
+    await expect(repo.load(NOW)).rejects.toThrow("новой версией");
     await repo.close();
   });
   it("rejects corruption without a valid backup instead of creating a new pet", async () => {
@@ -136,5 +161,81 @@ it("migrates legacy storage and commits format 2 without losing progress", async
   expect(saved.revision).toBe(1);
   expect(saved.hasFed).toBe(true);
   expect((await repo.load(NOW)).game.workshop.seat).toBe("stool");
+  await repo.close();
+});
+
+it("validates imported JSON and refuses saves from a future schema", async () => {
+  const game = freshGame(NOW);
+  expect(parseSaveJson(JSON.stringify(game))).toEqual(game);
+  const { workshop: _workshop, ...legacy } = game;
+  const migrated = parseSaveJson(
+    JSON.stringify({ ...legacy, schemaVersion: 1 }),
+  );
+  expect(migrated.schemaVersion).toBe(2);
+  expect(migrated.workshop.seat).toBe("none");
+  expect(() => parseSaveJson("{")).toThrow("JSON-сохранением");
+  expect(() => parseSaveJson(JSON.stringify({ schemaVersion: 3 }))).toThrow(
+    "новой версией",
+  );
+  expect(() => parseSaveJson(JSON.stringify({ ...game, coins: -1 }))).toThrow(
+    "поврежден",
+  );
+});
+
+it("imports atomically, advances revision, and preserves the previous save as backup", async () => {
+  const name = unique();
+  const repo = new IndexedDbRepository(name);
+  const staleRepo = new IndexedDbRepository(name);
+  const original = (await repo.load(NOW)).game;
+  const stale = (await staleRepo.load(NOW)).game;
+  const previous = await repo.save(
+    applyCommand(original, { type: "pet" }, NOW).game,
+    original.revision,
+  );
+  const imported = parseSaveJson(
+    JSON.stringify({ ...original, name: "Перенос" }),
+  );
+
+  const saved = await repo.importSave(imported);
+  expect(saved.name).toBe("Перенос");
+  expect(saved.revision).toBe(previous.revision + 1);
+  expect((await repo.load(NOW)).game).toEqual(saved);
+  await expect(
+    staleRepo.save(
+      applyCommand(stale, { type: "pet" }, NOW).game,
+      stale.revision,
+    ),
+  ).rejects.toBeInstanceOf(SaveConflict);
+
+  await replace(name, "current", { broken: true });
+  const recovered = await repo.load(NOW);
+  expect(recovered.recovery).toBe(true);
+  expect(recovered.game).toEqual(previous);
+  await repo.close();
+  await staleRepo.close();
+});
+
+it("rolls back both current and backup when an import write fails", async () => {
+  const name = unique();
+  const repo = new IndexedDbRepository(name);
+  const original = (await repo.load(NOW)).game;
+  const imported = parseSaveJson(
+    JSON.stringify({ ...original, name: "Не сохранено" }),
+  );
+  const originalPut = IDBObjectStore.prototype.put;
+  const putSpy = vi
+    .spyOn(IDBObjectStore.prototype, "put")
+    .mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore["put"]>
+    ) {
+      if (args[1] === "current") throw new Error("Quota exceeded");
+      return originalPut.apply(this, args);
+    });
+
+  await expect(repo.importSave(imported)).rejects.toThrow("Quota exceeded");
+  putSpy.mockRestore();
+  expect(await repo.load(NOW)).toEqual({ game: original, recovery: false });
+  expect(await read(name, "backup")).toBeUndefined();
   await repo.close();
 });

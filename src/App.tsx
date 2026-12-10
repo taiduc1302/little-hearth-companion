@@ -11,6 +11,7 @@ import {
 import { Workshop, Postcard, Workbench } from "./Workshop";
 import { Scene } from "./Scene";
 import type { GameStore } from "./store";
+import { parseSaveJson } from "./persistence";
 
 export function App({ store }: { store: GameStore }) {
   const {
@@ -33,6 +34,7 @@ export function App({ store }: { store: GameStore }) {
   const [clock, setClock] = useState(Date.now());
   const [settings, setSettings] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const importInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     void load();
   }, [load]);
@@ -85,6 +87,29 @@ export function App({ store }: { store: GameStore }) {
     link.download = "little-hearth-save.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const importSave = async (file?: File) => {
+    if (!file) return;
+    try {
+      if (file.size > 1_000_000)
+        throw new Error("Файл сохранения слишком большой.");
+      const text = await file.text();
+      parseSaveJson(text);
+      if (
+        window.confirm(
+          "Загрузить сохранение и заменить текущее? Текущая игра останется в резервной копии.",
+        )
+      ) {
+        await store.getState().importSave(text);
+      }
+    } catch (cause) {
+      store.setState({
+        error:
+          cause instanceof Error
+            ? cause.message
+            : "Не удалось прочитать файл сохранения.",
+      });
+    }
   };
   return (
     <div className="shell">
@@ -507,9 +532,29 @@ export function App({ store }: { store: GameStore }) {
         <button className="setting-row" onClick={exportSave}>
           Скачать копию сохранения <span>↓</span>
         </button>
+        <button
+          className="setting-row"
+          disabled={busy}
+          onClick={() => importInput.current?.click()}
+        >
+          Загрузить копию сохранения <span>↑</span>
+        </button>
+        <input
+          ref={importInput}
+          data-testid="import-save"
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            void importSave(file);
+          }}
+        />
         <p className="muted">
           Дом хранится в этом браузере. Очистка данных браузера удалит прогресс.
-          Копию можно сохранить в файл; загрузка файла в игру появится позже.
+          Импорт заменяет игру только после подтверждения и сохраняет текущее
+          состояние в резервной копии.
         </p>
         <p className="footnote">
           Привычки: новый день начинается в 04:00 UTC. Повторять занятия каждый

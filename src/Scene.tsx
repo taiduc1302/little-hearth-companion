@@ -19,11 +19,27 @@ export function Scene(props: Props) {
   useEffect(() => {
     let disposed = false;
     let initialized = false;
+    let destroyed = false;
     const app = new Application();
     const pause = () => {
-      if (initialized) {
+      if (initialized && !destroyed) {
         if (document.hidden) app.stop();
         else app.start();
+      }
+    };
+    const destroyApp = () => {
+      if (destroyed) return;
+      destroyed = true;
+      document.removeEventListener("visibilitychange", pause);
+      try {
+        app.canvas?.parentNode?.removeChild(app.canvas);
+      } catch {
+        // The canvas may not exist when renderer initialization fails.
+      }
+      try {
+        app.destroy(true, { children: true, texture: false });
+      } catch {
+        // Initialization can fail before Pixi has created a renderer.
       }
     };
     void (async () => {
@@ -38,7 +54,7 @@ export function Scene(props: Props) {
         });
         initialized = true;
         if (disposed) {
-          app.destroy(true);
+          destroyApp();
           return;
         }
         const [roomTexture, petTexture, scarfTexture] = await Promise.all([
@@ -184,12 +200,12 @@ export function Scene(props: Props) {
         pause();
       } catch {
         if (!disposed) setFallback(true);
+        destroyApp();
       }
     })();
     return () => {
       disposed = true;
-      document.removeEventListener("visibilitychange", pause);
-      if (initialized) app.destroy(true, { children: true, texture: false });
+      if (initialized) destroyApp();
     };
   }, []);
   return (

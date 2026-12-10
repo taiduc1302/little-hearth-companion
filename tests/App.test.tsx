@@ -96,3 +96,29 @@ it("keeps the draft available when finishing fails, then persists the result on 
   expect(screen.getByTestId("coins").textContent).toBe("120");
   await repo.close();
 });
+
+it("requires confirmation before replacing the current save with an imported file", async () => {
+  const repo = new IndexedDbRepository(`ui-import-${crypto.randomUUID()}`);
+  const store = createGameStore(repo);
+  render(<App store={store} />);
+  await screen.findByRole("button", { name: /Угостить/ });
+  const originalName = store.getState().game?.name;
+  const file = new File(["{}"], "save.json", { type: "application/json" });
+  Object.defineProperty(file, "text", {
+    value: async () =>
+      JSON.stringify({ ...store.getState().game, name: "Из файла" }),
+  });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const input = screen.getByTestId("import-save") as HTMLInputElement;
+
+  fireEvent.change(input, { target: { files: [file] } });
+  await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+  expect(store.getState().game?.name).toBe(originalName);
+
+  confirm.mockReturnValue(true);
+  fireEvent.change(input, { target: { files: [file] } });
+  await waitFor(() => expect(store.getState().game?.name).toBe("Из файла"));
+  expect((await repo.load(Date.now())).game.name).toBe("Из файла");
+  confirm.mockRestore();
+  await repo.close();
+});
