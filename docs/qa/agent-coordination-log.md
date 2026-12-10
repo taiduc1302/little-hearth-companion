@@ -23,6 +23,32 @@ Purpose: preserve implementation handoffs and blockers across independent agent 
 5. Update the existing QA documentation or add a scoped QA record with test evidence, limitations, branch/base and changed files. Commit the scoped changes, push the existing branch, open/update a PR against main and provide commit SHA/PR URL. Do not merge until reviewed; coordinate with CI PR #2 without editing its scope.
 6. Coordinator reviews the published diff and evidence, then updates this register. Do not redo local implementation in parallel.
 
+## 2026-12-10 — VG-001: Visual game loop (contextual guidance and pet feedback)
+
+**Status: REPORTED LOCALLY / NOT PUBLISHED / NOT INDEPENDENTLY VERIFIED**
+
+- Source: second user-provided Copilot work report, 2026-12-10 (summary only).
+- Local branch reported: `taiduc1302-visual-game-loop`. Owner: existing visual-game-loop implementation agent.
+- Reported scope: optional contextual next-step hint with no deadlines; visually distinct pet reactions to care actions; adjusted hint priority in quiet garden; gameplay-sequence tests and README updates. No intended changes to economy, persistence, import/export or Pixi lifecycle.
+- Reported checks: 42 Vitest tests passing; TypeScript, production build and changed-file formatting passing. Full repository formatting fails in 11 untouched files. Build warnings include chunk size and Zod comments. Full aggregate check is not PASS.
+- Reported delivery: uncommitted local edits. No real-browser desktop/mobile visual run or reduced-motion verification. Earlier write approval and missing pnpm/dependencies were reported as overcome before implementation/testing.
+- Coordinator observation: main still at `283694cfb9de9b4c54dded5d00337bbd575be0c1`; remote branches main, chore/ci-dependency-review and docs/agent-coordination only; no VG-001 or TR-001 remote branch/PR; PR #2 remains open. Exact source diff and test output were not independently inspected.
+
+### Required next handoff
+1. Preserve current local work; inspect git status, base/head and complete diff. Keep scope restricted to optional hints and care feedback; do not add economy, storage, scheduling or unrelated roadmap features.
+2. Review correctness of hint priorities, progression, dismissal/optional behavior as designed, and distinct reactions. Check rapid repeated care actions, rerenders, unmount and reduced-motion behavior; coordinate lifecycle changes with TR-001 rather than duplicating them.
+3. Run production preview and record real desktop/mobile-sized browser evidence (e.g. 1280×800, 390×844 and 320×800), keyboard use, reduced motion, no clipping/overflow, repeated interactions, normal reload, and console errors. Use synthetic/local test data only. Clearly mark checks not possible in the available environment.
+4. Run final typecheck, Vitest, build, changed-file format and whole-repository format check; record exact commands, counts and exit codes. Identify pre-existing warnings/formatting issues against the actual base without reformatting unrelated files.
+5. Add a scoped QA record under docs/qa with changed files, test/visual evidence, limits and remaining work. Commit and push existing branch; open/update a PR to main. Return PR URL and commit SHA. Do not merge independently.
+
+## Cross-workstream coordination
+
+- TR-001 and VG-001 both report touching App.tsx, Scene.tsx, App.test.tsx and README.md (exact diffs pending). Parallel changes may overlap semantically even if Git merges cleanly.
+- Both report 11 untouched formatting failures. Compare exact paths, base SHA, tool version and commands; treat as shared, unverified formatting debt until reproduced. Assign a single separate cleanup workstream only after scoping it; do not mass-format active feature branches.
+- Proposed integration order, subject to actual PR review: publish both independently, review TR-001 first for save integrity/lifecycle, then integrate VG-001 with updated main (or a dedicated integration branch) while retaining both features. Keep PR #2 CI changes separate and evaluate independently. No unreviewed merge.
+- Combined acceptance: rerun the full suite on the integrated revision, including import/export/backup/conflict regressions, Pixi initialization/cleanup, guidance and pet reactions, reduced-motion and browser smoke checks. Do not add reported separate test counts together or label combined behavior verified until actually tested.
+- Roadmap: user observation and autonomous pet responses to the furnished place are subsequent work, not proof that the current feature is complete. Do not broaden VG-001 before publishing and review.
+
 ## Handoff convention
 
 Every workstream reports: scope, branch, base/head SHA, changed files, commands and exit results, actual browser/device evidence (or not run), open blockers, commit/PR link, next action. Distinguish reported, independently verified, and merged states. Use the existing scoped QA documents for detailed verification; this register links to them rather than duplicating logs. Avoid personal data, credentials and machine-specific paths in this public repository.
