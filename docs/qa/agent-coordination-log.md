@@ -4,7 +4,7 @@ Purpose: preserve implementation handoffs and blockers across independent agent 
 
 ## 2026-12-10 — TR-001: Technical reliability (save import and Pixi lifecycle)
 
-**Status: REPORTED LOCALLY / NOT PUBLISHED / NOT INDEPENDENTLY VERIFIED**
+**Initial status (superseded by publication update below): REPORTED LOCALLY / NOT PUBLISHED / NOT INDEPENDENTLY VERIFIED**
 
 - Source: user-provided Copilot work report, 2026-12-10 (summary only; no private paths or raw session transcript).
 - Owner: implementation agent in its existing local worktree.
@@ -22,6 +22,17 @@ Purpose: preserve implementation handoffs and blockers across independent agent 
 4. Smoke-test the built app in a real browser, with synthetic saves only: export/import round-trip, cancel replacement, malformed/future/oversized import, backup recovery and reload, normal scene behavior and cleanup as feasible. Record unavailable checks explicitly.
 5. Update the existing QA documentation or add a scoped QA record with test evidence, limitations, branch/base and changed files. Commit the scoped changes, push the existing branch, open/update a PR against main and provide commit SHA/PR URL. Do not merge until reviewed; coordinate with CI PR #2 without editing its scope.
 6. Coordinator reviews the published diff and evidence, then updates this register. Do not redo local implementation in parallel.
+
+### 2026-12-10 — TR-001 publication and coordinator review
+
+**Current status: PUBLISHED / STATIC REVIEW: CHANGES REQUIRED / NOT MERGED**
+
+- [PR #3](https://github.com/taiduc1302/little-hearth-companion/pull/3) verified open and mergeable in GitHub, targeting main. Head `d9aecf69f730fd53a10487e41ab1d06d844daa85`, base `283694cfb9de9b4c54dded5d00337bbd575be0c1`; 9 changed files, +414/-9.
+- [Published QA report](https://github.com/taiduc1302/little-hearth-companion/blob/d9aecf69f730fd53a10487e41ab1d06d844daa85/docs/qa/technical-stability.md): agent reports 46 passing tests, typecheck/build/changed-file formatting PASS; Edge WebView2 production smoke tests for export/import, cancellation, invalid/oversized/future files, backup recovery, reload and rendered scene. Native file chooser, actual quota exhaustion and real second-tab race not exercised. Full format check fails on 11 exact files which the agent reports also fail at base. No independent test execution by coordinator.
+- Coordinator inspected the complete PR diff and relevant source context. [Review comment](https://github.com/taiduc1302/little-hearth-companion/pull/3#issuecomment-7593565986) records five findings: P1 stale-import consent/revision guard; P1 unsafe external revision exhaustion; P1 no recovery import UI when load fails with both copies invalid; P2 invalid current not quarantined when backup valid; P2 missing deferred-asset/unmount and actual lifecycle coverage. These are static findings requiring reproductions/fixes, not executed test results.
+- Codex automated review failed due to usage limits (PR comments); no completed automated review to rely on. Avoid repeated retries. No combined CI statuses returned for this head.
+- Next: implementation agent fixes in existing PR #3, adds regressions, updates QA evidence, reruns final checks and pushes. Coordinator re-reviews new head. Do not merge the current revision. Visual work may continue independently; do not rewrite the reliability branch or merge either feature prematurely.
+- Formatting debt remains a separate workstream; no unrelated mass formatting in active PRs.
 
 ## 2026-12-10 — VG-001: Visual game loop (contextual guidance and pet feedback)
 
