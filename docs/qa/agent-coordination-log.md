@@ -71,6 +71,19 @@ Purpose: preserve implementation handoffs and blockers across independent agent 
 - Combined acceptance: rerun the full suite on the integrated revision, including import/export/backup/conflict regressions, Pixi initialization/cleanup, guidance and pet reactions, reduced-motion and browser smoke checks. Do not add reported separate test counts together or label combined behavior verified until actually tested.
 - Roadmap: user observation and autonomous pet responses to the furnished place are subsequent work, not proof that the current feature is complete. Do not broaden VG-001 before publishing and review.
 
+## 2026-12-10 — Owner feedback and new workstreams
+
+**Status: PLANNED / USER REQUESTED / NOT IMPLEMENTED**
+
+The owner reviewed the visual version and considers character interaction and animation too basic. The owner also explicitly requests English and Vietnamese language switching in addition to Russian. Current roadmap and concept already favor living corners, expressive short clips, learned behavior and localization. The following issues are durable specifications; proposed scope/implementation sequence is a coordinator decision, not additional owner-approved product mechanics.
+
+| Workstream | Issue | Initial scope |
+|---|---|---|
+| CHAR-001 | [#5 Character interaction](https://github.com/taiduc1302/little-hearth-companion/issues/5) | Distinct character poses/clips, direct click/touch/stroke, contextual object interaction, existing cozy mechanics, accessible alternatives |
+| I18N-001 | [#6 Localization](https://github.com/taiduc1302/little-hearth-companion/issues/6) | Full RU/EN/VI interface and dynamic feedback, language selector, local preference independent of save, typed catalogs and verification |
+
+**Execution and ownership:** Visual agent can plan CHAR-001 and prototype asset/animation architecture separately; a separate agent can inventory strings and draft translation catalogs for I18N-001. Both implementation branches must start from the reviewed integrated baseline after #3/#4 (or explicitly coordinated equivalent integration base). Avoid introducing broad conflicting edits into current #3/#4. CHAR-001 and I18N-001 overlap Scene/App/domain; integrate one first or use explicit path ownership and a designated integrator. Keep existing save/economy stable. Proposed defaults: retain Russian before selection, store locale outside game saves, use original/lightweight assets, no new heavy engine. No implementation, independent visual tests or native-speaker review yet. Future player research and real-device acceptance remain open.
+
 ## Handoff convention
 
 Every workstream reports: scope, branch, base/head SHA, changed files, commands and exit results, actual browser/device evidence (or not run), open blockers, commit/PR link, next action. Distinguish reported, independently verified, and merged states. Use the existing scoped QA documents for detailed verification; this register links to them rather than duplicating logs. Avoid personal data, credentials and machine-specific paths in this public repository.
