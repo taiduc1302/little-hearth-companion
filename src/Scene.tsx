@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Application, Assets, Container, Graphics, Sprite } from "pixi.js";
+import {
+  Application,
+  Assets,
+  Container,
+  Graphics,
+  Sprite,
+  type Ticker,
+} from "pixi.js";
 import type { Game, Story } from "./domain";
 
 type Props = {
@@ -19,11 +26,29 @@ export function Scene(props: Props) {
   useEffect(() => {
     let disposed = false;
     let initialized = false;
+    let destroyed = false;
+    let detachTicker: (() => void) | undefined;
     const app = new Application();
     const pause = () => {
-      if (initialized) {
+      if (initialized && !destroyed) {
         if (document.hidden) app.stop();
         else app.start();
+      }
+    };
+    const destroyApp = () => {
+      if (destroyed) return;
+      destroyed = true;
+      document.removeEventListener("visibilitychange", pause);
+      try {
+        app.canvas?.parentNode?.removeChild(app.canvas);
+      } catch {
+        // The canvas may not exist when renderer initialization fails.
+      }
+      detachTicker?.();
+      try {
+        app.destroy(true, { children: true, texture: false });
+      } catch {
+        // Initialization can fail before Pixi has created a renderer.
       }
     };
     void (async () => {
@@ -38,7 +63,7 @@ export function Scene(props: Props) {
         });
         initialized = true;
         if (disposed) {
-          app.destroy(true);
+          destroyApp();
           return;
         }
         const [roomTexture, petTexture, scarfTexture] = await Promise.all([
@@ -46,7 +71,10 @@ export function Scene(props: Props) {
           Assets.load("/assets/pet.svg"),
           Assets.load("/assets/scarf.svg"),
         ]);
-        if (disposed) return;
+        if (disposed) {
+          destroyApp();
+          return;
+        }
         host.current?.appendChild(app.canvas);
         app.canvas.setAttribute("aria-hidden", "true");
         const room = new Sprite(roomTexture);
@@ -78,7 +106,7 @@ export function Scene(props: Props) {
         let observedEffect = -1;
         let reaction = 0;
         let elapsed = 0;
-        app.ticker.add((ticker) => {
+        const tick = (ticker: Ticker) => {
           const { game, effect, effectId, story } = live.current;
           const reduced =
             game.reducedMotion ||
@@ -179,17 +207,19 @@ export function Scene(props: Props) {
                 .stroke({ color: 0x9d9478, width: 2 });
             }
           }
-        });
+        };
+        app.ticker.add(tick);
+        detachTicker = () => app.ticker.remove(tick);
         document.addEventListener("visibilitychange", pause);
         pause();
       } catch {
         if (!disposed) setFallback(true);
+        destroyApp();
       }
     })();
     return () => {
       disposed = true;
-      document.removeEventListener("visibilitychange", pause);
-      if (initialized) app.destroy(true, { children: true, texture: false });
+      if (initialized) destroyApp();
     };
   }, []);
   return (

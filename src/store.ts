@@ -1,6 +1,10 @@
 import { createStore } from "zustand/vanilla";
 import { applyCommand, type Command, type Game, type Story } from "./domain";
-import type { SaveRepository } from "./persistence";
+import {
+  parseSaveJson,
+  type ImportSnapshot,
+  type SaveRepository,
+} from "./persistence";
 
 type Store = {
   game?: Game;
@@ -14,6 +18,8 @@ type Store = {
   load: () => Promise<void>;
   dispatch: (command: Command) => Promise<void>;
   recover: () => Promise<void>;
+  getImportSnapshot: () => Promise<ImportSnapshot>;
+  importSave: (text: string, expected: ImportSnapshot) => Promise<void>;
 };
 const errorText = (error: unknown) =>
   error instanceof Error
@@ -78,6 +84,27 @@ export function createGameStore(
           game: restored,
           recovery: false,
           message: "Предыдущее сохранение восстановлено.",
+        });
+      } catch (error) {
+        set({ error: errorText(error) });
+      } finally {
+        set({ busy: false });
+      }
+    },
+    getImportSnapshot: async () => repository.getImportSnapshot(),
+    importSave: async (text, expected) => {
+      if (get().busy) return;
+      set({ busy: true, error: undefined });
+      try {
+        const imported = parseSaveJson(text);
+        const saved = await repository.importSave(imported, expected);
+        set({
+          game: saved,
+          recovery: false,
+          message: "Сохранение загружено из файла.",
+          effect: undefined,
+          story: undefined,
+          effectId: get().effectId + 1,
         });
       } catch (error) {
         set({ error: errorText(error) });
