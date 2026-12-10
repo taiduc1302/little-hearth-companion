@@ -36,7 +36,7 @@ Purpose: preserve implementation handoffs and blockers across independent agent 
 
 ## 2026-12-10 — VG-001: Visual game loop (contextual guidance and pet feedback)
 
-**Status: REPORTED LOCALLY / NOT PUBLISHED / NOT INDEPENDENTLY VERIFIED**
+**Initial status (superseded by publication update below): REPORTED LOCALLY / NOT PUBLISHED / NOT INDEPENDENTLY VERIFIED**
 
 - Source: second user-provided Copilot work report, 2026-12-10 (summary only).
 - Local branch reported: `taiduc1302-visual-game-loop`. Owner: existing visual-game-loop implementation agent.
@@ -51,6 +51,17 @@ Purpose: preserve implementation handoffs and blockers across independent agent 
 3. Run production preview and record real desktop/mobile-sized browser evidence (e.g. 1280×800, 390×844 and 320×800), keyboard use, reduced motion, no clipping/overflow, repeated interactions, normal reload, and console errors. Use synthetic/local test data only. Clearly mark checks not possible in the available environment.
 4. Run final typecheck, Vitest, build, changed-file format and whole-repository format check; record exact commands, counts and exit codes. Identify pre-existing warnings/formatting issues against the actual base without reformatting unrelated files.
 5. Add a scoped QA record under docs/qa with changed files, test/visual evidence, limits and remaining work. Commit and push existing branch; open/update a PR to main. Return PR URL and commit SHA. Do not merge independently.
+
+### 2026-12-10 — VG-001 publication and coordinator review
+
+**Current status: PUBLISHED / STATIC REVIEW: FOCUSED CHANGES REQUIRED / NOT MERGED**
+
+- [PR #4](https://github.com/taiduc1302/little-hearth-companion/pull/4) verified open and mergeable in GitHub, targeting main; head `0941858d8ea02712b775ff735c14436e4f1fda8a`, base `283694cfb9de9b4c54dded5d00337bbd575be0c1`, 8 changed files.
+- [Published QA report](https://github.com/taiduc1302/little-hearth-companion/blob/0941858d8ea02712b775ff735c14436e4f1fda8a/docs/qa/verification-visual-game-loop.md) reports 42 passing tests, typecheck/build/changed-file formatting PASS, production browser care/story/workshop and reload exercises, no repeat reward farming, Enter/Escape checks, in-game reduced-motion setting persistence, and no horizontal overflow at 513×771. Exact 1280×800, 390×844, 320×800, OS reduced-motion emulation, console access, exportable screenshots and real-device/assistive-technology checks were unavailable. No independent test execution by coordinator.
+- [Coordinator review](https://github.com/taiduc1302/little-hearth-companion/pull/4#issuecomment-7593910681): P2 feed particles retain sinusoidal positional motion under reduced-motion; P2 nudge feed button checks stale stored fullness instead of decayed displayed fullness (relevant to valid imported/legacy states); integration risk from PR #3 unscoped UI test querying the newly duplicated feed button. Reproduce and fix in scoped tests; no economy/lifecycle redesign. Browser gaps remain explicitly NOT RUN if tooling cannot support them.
+- Formatting lists: 11 unchanged violations reported in each branch, not identical; eight common paths are src/main.tsx, src/Workshop.tsx, tests/setup.ts, tests/workshop.test.ts, package.json, tsconfig.json, vite.config.ts and index.html. Recompute on integrated revision; don't assume eight failures are guaranteed. Separate format cleanup after integration. Existing bundle/dependency warnings remain.
+- Codex review failed due to usage limits; no completed automated review. PR #3 remains open at reviewed head d9aecf6 with P1 fixes pending; PR #2 remains open.
+- Next: visual agent makes focused fixes and updates PR #4; technical agent owns PR #3 fixes. Coordinator re-reviews both before integration. Then resolve shared App/Scene/test/README changes and run joint regression/browser acceptance. No independent merge or new roadmap features before this gate.
 
 ## Cross-workstream coordination
 
