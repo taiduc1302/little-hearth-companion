@@ -321,6 +321,8 @@ it("shows how to touch the pet until it has been petted, and a full pet declines
   await waitFor(() => expect(screen.queryByText(hint)).toBeNull());
   await store.getState().dispatch({ type: "feed" });
   expect(store.getState().effect).toBe("feed");
+  // One treat brings a new pet to 90, the limit, and it is hungry again a moment later; the second fills it up.
+  await store.getState().dispatch({ type: "feed" });
   await store.getState().dispatch({ type: "feed" });
   expect(store.getState().effect).toBe("full");
   await repo.close();
