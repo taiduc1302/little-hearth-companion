@@ -1,6 +1,12 @@
 import { createStore } from "zustand/vanilla";
 import { applyCommand, type Command, type Game, type Story } from "./domain";
-import type { SaveRepository } from "./persistence";
+import {
+  ImportConflict,
+  parseSaveJson,
+  snapshotMatchesView,
+  type ImportSnapshot,
+  type SaveRepository,
+} from "./persistence";
 
 type Store = {
   game?: Game;
@@ -14,6 +20,8 @@ type Store = {
   load: () => Promise<void>;
   dispatch: (command: Command) => Promise<void>;
   recover: () => Promise<void>;
+  getImportSnapshot: () => Promise<ImportSnapshot>;
+  importSave: (text: string, expected: ImportSnapshot) => Promise<void>;
 };
 const errorText = (error: unknown) =>
   error instanceof Error
@@ -78,6 +86,33 @@ export function createGameStore(
           game: restored,
           recovery: false,
           message: "Предыдущее сохранение восстановлено.",
+        });
+      } catch (error) {
+        set({ error: errorText(error) });
+      } finally {
+        set({ busy: false });
+      }
+    },
+    getImportSnapshot: async () => {
+      const snapshot = await repository.getImportSnapshot();
+      // Consent covers only the state on screen, not one saved elsewhere since.
+      if (!snapshotMatchesView(snapshot, get())) throw new ImportConflict();
+      return snapshot;
+    },
+    importSave: async (text, expected) => {
+      // The player has already confirmed, so never drop the import silently.
+      if (get().busy) throw new ImportConflict();
+      set({ busy: true, error: undefined });
+      try {
+        const imported = parseSaveJson(text);
+        const saved = await repository.importSave(imported, expected);
+        set({
+          game: saved,
+          recovery: false,
+          message: "Сохранение загружено из файла.",
+          effect: undefined,
+          story: undefined,
+          effectId: get().effectId + 1,
         });
       } catch (error) {
         set({ error: errorText(error) });

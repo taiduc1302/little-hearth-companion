@@ -1,10 +1,19 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { App } from "../src/App";
+import { freshGame } from "../src/domain";
 import { IndexedDbRepository } from "../src/persistence";
 import { createGameStore } from "../src/store";
 
 vi.mock("../src/Scene", () => ({ Scene: () => <div aria-label="Комната" /> }));
+
+function fileWithSave(game: unknown) {
+  const file = new File(["{}"], "save.json", { type: "application/json" });
+  Object.defineProperty(file, "text", {
+    value: async () => JSON.stringify(game),
+  });
+  return file;
+}
 
 it("completes care → corner → scene → album and restores it on app remount", async () => {
   const repo = new IndexedDbRepository(`ui-${crypto.randomUUID()}`);
@@ -95,4 +104,155 @@ it("keeps the draft available when finishing fails, then persists the result on 
   );
   expect(screen.getByTestId("coins").textContent).toBe("120");
   await repo.close();
+});
+
+it("requires confirmation before replacing the current save with an imported file", async () => {
+  const repo = new IndexedDbRepository(`ui-import-${crypto.randomUUID()}`);
+  const store = createGameStore(repo);
+  render(<App store={store} />);
+  await screen.findByRole("button", { name: /Угостить/ });
+  const originalName = store.getState().game?.name;
+  const file = fileWithSave({
+    ...store.getState().game,
+    name: "Из файла",
+  });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const input = screen.getByTestId("import-save") as HTMLInputElement;
+
+  fireEvent.change(input, { target: { files: [file] } });
+  await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+  expect(store.getState().game?.name).toBe(originalName);
+
+  confirm.mockReturnValue(true);
+  fireEvent.change(input, { target: { files: [file] } });
+  await waitFor(() => expect(store.getState().game?.name).toBe("Из файла"));
+  expect((await repo.load(Date.now())).game.name).toBe("Из файла");
+  confirm.mockRestore();
+  await repo.close();
+});
+
+it("offers file recovery when both stored records are corrupt", async () => {
+  const name = `ui-double-corrupt-${crypto.randomUUID()}`;
+  const repo = new IndexedDbRepository(name);
+  const original = freshGame(Date.now());
+  await repo.load(Date.now());
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open(name, 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction("saves", "readwrite");
+      tx.objectStore("saves").put({ broken: "current" }, "current");
+      tx.objectStore("saves").put({ broken: "backup" }, "backup");
+      tx.oncomplete = () => {
+        open.result.close();
+        resolve();
+      };
+      tx.onabort = () => reject(tx.error);
+    };
+  });
+
+  const store = createGameStore(repo);
+  render(<App store={store} />);
+  expect(await screen.findByText(/Не удалось открыть ваш дом/)).toBeTruthy();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const input = screen.getByTestId("import-save") as HTMLInputElement;
+  fireEvent.change(input, {
+    target: { files: [fileWithSave({ ...original, name: "Спасённый дом" })] },
+  });
+  await waitFor(() =>
+    expect(store.getState().game?.name).toBe("Спасённый дом"),
+  );
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(await repo.load(Date.now())).toMatchObject({
+    game: { name: "Спасённый дом" },
+    recovery: false,
+  });
+  confirm.mockRestore();
+  await repo.close();
+});
+
+it("does not offer an import confirmation that would overwrite a future-version save", async () => {
+  const name = `ui-future-save-${crypto.randomUUID()}`;
+  const repo = new IndexedDbRepository(name);
+  const current = freshGame(Date.now());
+  await repo.load(Date.now());
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open(name, 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction("saves", "readwrite");
+      tx.objectStore("saves").put({ ...current, schemaVersion: 3 }, "current");
+      tx.oncomplete = () => {
+        open.result.close();
+        resolve();
+      };
+      tx.onabort = () => reject(tx.error);
+    };
+  });
+
+  const store = createGameStore(repo);
+  render(<App store={store} />);
+  await screen.findByText(/Не удалось открыть ваш дом/);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  fireEvent.change(screen.getByTestId("import-save"), {
+    target: {
+      files: [fileWithSave({ ...current, name: "Не должно заменить" })],
+    },
+  });
+  await screen.findByRole("alert");
+  expect(confirm).not.toHaveBeenCalled();
+
+  const checkDb = await new Promise<IDBDatabase>((resolve, reject) => {
+    const open = indexedDB.open(name, 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => resolve(open.result);
+  });
+  const stored = await new Promise<unknown>((resolve, reject) => {
+    const request = checkDb
+      .transaction("saves")
+      .objectStore("saves")
+      .get("current");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+  checkDb.close();
+  expect(stored).toMatchObject({ schemaVersion: 3 });
+  confirm.mockRestore();
+  await repo.close();
+});
+
+it("refuses an import from a stale tab before asking and lets the player reconfirm after a reload", async () => {
+  const name = `ui-stale-import-${crypto.randomUUID()}`;
+  const repo = new IndexedDbRepository(name);
+  const store = createGameStore(repo);
+  render(<App store={store} />);
+  await screen.findByRole("button", { name: /Угостить/ });
+
+  // Another tab makes progress that this tab has not shown yet.
+  const otherRepo = new IndexedDbRepository(name);
+  const otherTab = createGameStore(otherRepo);
+  await otherTab.getState().load();
+  await otherTab.getState().dispatch({ type: "pet" });
+  const newer = otherTab.getState().game!;
+
+  const file = () => fileWithSave({ ...newer, name: "Из файла" });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const input = screen.getByTestId("import-save") as HTMLInputElement;
+  fireEvent.change(input, { target: { files: [file()] } });
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Дом изменился в другой вкладке",
+  );
+  expect(confirm).not.toHaveBeenCalled();
+  expect((await repo.load(Date.now())).game).toEqual(newer);
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Загрузить последнее сохранение" }),
+  );
+  await waitFor(() => expect(store.getState().game).toEqual(newer));
+  fireEvent.change(input, { target: { files: [file()] } });
+  await waitFor(() => expect(store.getState().game?.name).toBe("Из файла"));
+  expect(confirm).toHaveBeenCalledOnce();
+  confirm.mockRestore();
+  await repo.close();
+  await otherRepo.close();
 });
