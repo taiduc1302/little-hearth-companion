@@ -106,11 +106,11 @@ it("shows an actionable failure without pretending care succeeded", async () => 
   render(<App store={store} />);
   const home = await screen.findByRole("region", { name: "Дом питомца" });
   vi.spyOn(repo, "save").mockRejectedValueOnce(
-    new Error("Хранилище заполнено"),
+    new DOMException("Quota exceeded", "QuotaExceededError"),
   );
   fireEvent.click(within(home).getByRole("button", { name: /Угостить/ }));
   expect((await screen.findByRole("alert")).textContent).toContain(
-    "Хранилище заполнено",
+    "Хранилище браузера заполнено",
   );
   expect(store.getState().game?.hasFed).toBe(false);
   expect(screen.getByText("Изменение не сохранено")).toBeTruthy();
@@ -132,14 +132,16 @@ it("keeps the draft available when finishing fails, then persists the result on 
     fireEvent.click(screen.getByRole("button", { name: label }));
     await waitFor(() => expect(store.getState().busy).toBe(false));
   }
-  vi.spyOn(repo, "save").mockRejectedValueOnce(new Error("Диск заполнен"));
+  vi.spyOn(repo, "save").mockRejectedValueOnce(
+    new DOMException("Quota exceeded", "QuotaExceededError"),
+  );
   fireEvent.click(
     screen.getByRole("button", {
       name: "Поставить открытку дома",
     }),
   );
   expect((await screen.findByRole("alert")).textContent).toContain(
-    "Диск заполнен",
+    "Хранилище браузера заполнено",
   );
   expect(store.getState().game?.workshop.artwork).toBeNull();
   expect(store.getState().game?.workshop.draft?.color).toBe("sage");

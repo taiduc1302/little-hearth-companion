@@ -1,5 +1,7 @@
 import { createStore } from "zustand/vanilla";
 import { applyCommand, type Command, type Game, type Story } from "./domain";
+import { asGameError } from "./errors";
+import type { Message } from "./i18n/types";
 import {
   ImportConflict,
   parseSaveJson,
@@ -11,9 +13,9 @@ import {
 type Store = {
   game?: Game;
   busy: boolean;
-  error?: string;
+  error?: Message;
   recovery: boolean;
-  message: string;
+  message: Message;
   effect?: string;
   story?: Story;
   effectId: number;
@@ -22,11 +24,14 @@ type Store = {
   recover: () => Promise<void>;
   getImportSnapshot: () => Promise<ImportSnapshot>;
   importSave: (text: string, expected: ImportSnapshot) => Promise<void>;
+  fail: (cause: unknown) => void;
 };
-const errorText = (error: unknown) =>
-  error instanceof Error
-    ? error.message
-    : "Сохранение недоступно. Попробуйте ещё раз.";
+const errorText = (cause: unknown): Message => {
+  const error = asGameError(cause, { key: "error.storage" });
+  // The player reads a plain sentence; the technical reason stays findable.
+  if (error.cause) console.error(error.cause);
+  return error.text;
+};
 export function createGameStore(
   repository: SaveRepository,
   now = () => Date.now(),
@@ -34,7 +39,7 @@ export function createGameStore(
   return createStore<Store>((set, get) => ({
     busy: false,
     recovery: false,
-    message: "Здесь вам всегда рады.",
+    message: { key: "message.welcome" },
     effectId: 0,
     load: async () => {
       if (get().busy) return;
@@ -45,9 +50,9 @@ export function createGameStore(
           ...loaded,
           story: undefined,
           effect: undefined,
-          message: loaded.recovery
-            ? "Найден резерв. Для продолжения подтвердите восстановление."
-            : "Ваш маленький дом на месте.",
+          message: {
+            key: loaded.recovery ? "message.backupFound" : "message.loaded",
+          },
         });
       } catch (error) {
         set({ error: errorText(error) });
@@ -85,7 +90,7 @@ export function createGameStore(
         set({
           game: restored,
           recovery: false,
-          message: "Предыдущее сохранение восстановлено.",
+          message: { key: "message.recovered" },
         });
       } catch (error) {
         set({ error: errorText(error) });
@@ -109,7 +114,7 @@ export function createGameStore(
         set({
           game: saved,
           recovery: false,
-          message: "Сохранение загружено из файла.",
+          message: { key: "message.imported" },
           effect: undefined,
           story: undefined,
           effectId: get().effectId + 1,
@@ -120,6 +125,7 @@ export function createGameStore(
         set({ busy: false });
       }
     },
+    fail: (cause) => set({ error: errorText(cause) }),
   }));
 }
 export type GameStore = ReturnType<typeof createGameStore>;

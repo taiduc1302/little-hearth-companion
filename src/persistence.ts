@@ -1,17 +1,15 @@
 import { freshGame, parseGame, type Game } from "./domain";
+import { asGameError, GameError } from "./errors";
+import type { Message } from "./i18n/types";
 
-export class SaveConflict extends Error {
-  constructor(
-    message = "Дом изменился в другой вкладке. Загрузите последнее сохранение.",
-  ) {
-    super(message);
+export class SaveConflict extends GameError {
+  constructor(text: Message = { key: "error.conflict" }) {
+    super(text);
   }
 }
 export class ImportConflict extends SaveConflict {
   constructor() {
-    super(
-      "Дом изменился в другой вкладке. Загрузите последнее сохранение и подтвердите импорт ещё раз.",
-    );
+    super({ key: "error.importConflict" });
   }
 }
 export type Loaded = { game: Game; recovery: boolean };
@@ -33,10 +31,7 @@ export interface SaveRepository {
 
 const snapshotRecord = (value: unknown): SaveRecordSnapshot => {
   if (value === undefined) return { kind: "missing" };
-  if (newerVersion(value))
-    throw new Error(
-      "Сохранение создано новой версией приложения и не будет заменено.",
-    );
+  if (newerVersion(value)) throw new GameError({ key: "error.newerSave" });
   try {
     return { kind: "valid", revision: parseGame(value).revision };
   } catch {
@@ -69,18 +64,18 @@ export const snapshotMatchesView = (
 
 const nextRevision = (revision: number) => {
   if (revision >= Number.MAX_SAFE_INTEGER)
-    throw new Error("Счётчик сохранений исчерпан. Изменения не записаны.");
+    throw new GameError({ key: "error.counterFull" });
   return revision + 1;
 };
 
 export function parseSaveJson(text: string): Game {
   if (text.length > 1_000_000)
-    throw new Error("Файл сохранения слишком большой.");
+    throw new GameError({ key: "error.fileTooLarge" });
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    throw new Error("Файл не является корректным JSON-сохранением.");
+    throw new GameError({ key: "error.fileNotJson" });
   }
   if (
     typeof value === "object" &&
@@ -89,14 +84,12 @@ export function parseSaveJson(text: string): Game {
     typeof value.schemaVersion === "number" &&
     value.schemaVersion > 2
   ) {
-    throw new Error(
-      "Сохранение создано новой версией приложения. Оно не будет загружено.",
-    );
+    throw new GameError({ key: "error.newerFile" });
   }
   try {
     return parseGame(value);
   } catch {
-    throw new Error("Файл поврежден или имеет неподдерживаемый формат.");
+    throw new GameError({ key: "error.fileInvalid" });
   }
 }
 const newerVersion = (value: unknown): boolean =>
@@ -115,11 +108,11 @@ export class IndexedDbRepository implements SaveRepository {
       request.onupgradeneeded = () => request.result.createObjectStore("saves");
       request.onerror = () => {
         this.connection = undefined;
-        reject(request.error);
+        reject(asGameError(request.error, { key: "error.open" }));
       };
       request.onblocked = () => {
         this.connection = undefined;
-        reject(new Error("Закройте старую вкладку игры и повторите."));
+        reject(new GameError({ key: "error.oldTab" }));
       };
       request.onsuccess = () => {
         request.result.onversionchange = () => {
@@ -149,22 +142,16 @@ export class IndexedDbRepository implements SaveRepository {
             result = { game, recovery: false };
           } else {
             if (newerVersion(current.result))
-              throw new Error(
-                "Сохранение создано новой версией. Оно не будет перезаписано.",
-              );
+              throw new GameError({ key: "error.newerSave" });
             try {
               result = { game: parseGame(current.result), recovery: false };
             } catch {
               if (newerVersion(backup.result))
-                throw new Error(
-                  "Резервная копия создана новой версией. Она не будет перезаписана.",
-                );
+                throw new GameError({ key: "error.newerBackup" });
               try {
                 result = { game: parseGame(backup.result), recovery: true };
               } catch {
-                throw new Error(
-                  "Сохранение повреждено, исправной резервной копии нет. Данные не изменены.",
-                );
+                throw new GameError({ key: "error.unreadable" });
               }
             }
           }
@@ -175,9 +162,7 @@ export class IndexedDbRepository implements SaveRepository {
       };
       tx.oncomplete = () => resolve(result);
       tx.onabort = () =>
-        reject(
-          failure ?? tx.error ?? new Error("Не удалось открыть сохранение."),
-        );
+        reject(asGameError(failure ?? tx.error, { key: "error.open" }));
       tx.onerror = () => {
         /* onabort supplies the terminal result */
       };
@@ -213,11 +198,7 @@ export class IndexedDbRepository implements SaveRepository {
       };
       tx.oncomplete = () => resolve(saved);
       tx.onabort = () =>
-        reject(
-          failure ??
-            tx.error ??
-            new Error("Не удалось сохранить. Изменение отменено."),
-        );
+        reject(asGameError(failure ?? tx.error, { key: "error.save" }));
       tx.onerror = () => {
         /* transaction abort is handled above */
       };
@@ -235,7 +216,7 @@ export class IndexedDbRepository implements SaveRepository {
       backup.onsuccess = () => {
         try {
           if (newerVersion(current.result))
-            throw new Error("Нужна новая версия приложения.");
+            throw new GameError({ key: "error.newerSave" });
           let valid = false;
           try {
             parseGame(current.result);
@@ -260,9 +241,7 @@ export class IndexedDbRepository implements SaveRepository {
       };
       tx.oncomplete = () => resolve(restored);
       tx.onabort = () =>
-        reject(
-          failure ?? tx.error ?? new Error("Не удалось восстановить резерв."),
-        );
+        reject(asGameError(failure ?? tx.error, { key: "error.recover" }));
     });
   }
   async getImportSnapshot(): Promise<ImportSnapshot> {
@@ -287,9 +266,7 @@ export class IndexedDbRepository implements SaveRepository {
       };
       tx.oncomplete = () => resolve(snapshot);
       tx.onabort = () =>
-        reject(
-          failure ?? tx.error ?? new Error("Не удалось проверить сохранение."),
-        );
+        reject(asGameError(failure ?? tx.error, { key: "error.check" }));
     });
   }
   async importSave(game: Game, expected: ImportSnapshot): Promise<Game> {
@@ -327,9 +304,7 @@ export class IndexedDbRepository implements SaveRepository {
             previousBackup?.revision ?? -1,
           );
           if (highestLocalRevision >= Number.MAX_SAFE_INTEGER - 1)
-            throw new Error(
-              "Локальный счётчик сохранений почти исчерпан. Импорт отменён, чтобы сохранить возможность дальнейших действий.",
-            );
+            throw new GameError({ key: "error.counterNearlyFull" });
           if (current.result !== undefined && !previousCurrent)
             store.put(current.result, "quarantine");
           if (backup.result !== undefined && !previousBackup)
@@ -347,11 +322,7 @@ export class IndexedDbRepository implements SaveRepository {
       };
       tx.oncomplete = () => resolve(saved);
       tx.onabort = () =>
-        reject(
-          failure ??
-            tx.error ??
-            new Error("Не удалось заменить сохранение. Изменение отменено."),
-        );
+        reject(asGameError(failure ?? tx.error, { key: "error.import" }));
       tx.onerror = () => {
         /* onabort supplies the terminal result */
       };

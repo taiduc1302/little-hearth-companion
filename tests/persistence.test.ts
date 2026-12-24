@@ -86,10 +86,14 @@ describe("IndexedDB persistence and transactional store", () => {
     const store = createGameStore(repo, () => NOW);
     await store.getState().load();
     const before = structuredClone(store.getState().game);
-    vi.spyOn(repo, "save").mockRejectedValueOnce(new Error("Quota exceeded"));
+    vi.spyOn(repo, "save").mockRejectedValueOnce(
+      new DOMException("Quota exceeded", "QuotaExceededError"),
+    );
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await store.getState().dispatch({ type: "feed" });
     expect(store.getState().game).toEqual(before);
-    expect(store.getState().error).toBe("Quota exceeded");
+    expect(store.getState().error).toEqual({ key: "error.quota" });
+    expect(log).toHaveBeenCalledOnce();
     expect((await repo.load(NOW)).game).toEqual(before);
     await repo.close();
   });
@@ -128,15 +132,15 @@ describe("IndexedDB persistence and transactional store", () => {
     const { game } = await repo.load(NOW);
     await repo.save(applyCommand(game, { type: "pet" }, NOW).game, 0);
     await replace(name, "current", { ...game, schemaVersion: 3 });
-    await expect(repo.load(NOW)).rejects.toThrow("новой версией");
-    await expect(repo.recover(0)).rejects.toThrow("новая версия");
+    await expect(repo.load(NOW)).rejects.toThrow("error.newerSave");
+    await expect(repo.recover(0)).rejects.toThrow("error.newerSave");
     await expect(
       repo.importSave(game, {
         current: { kind: "valid", revision: game.revision },
         backup: { kind: "valid", revision: game.revision },
       }),
-    ).rejects.toThrow("новой версией");
-    await expect(repo.load(NOW)).rejects.toThrow("новой версией");
+    ).rejects.toThrow("error.newerSave");
+    await expect(repo.load(NOW)).rejects.toThrow("error.newerSave");
     await repo.close();
   });
   it("rejects corruption without a valid backup instead of creating a new pet", async () => {
@@ -178,12 +182,12 @@ it("validates imported JSON and refuses saves from a future schema", async () =>
   );
   expect(migrated.schemaVersion).toBe(2);
   expect(migrated.workshop.seat).toBe("none");
-  expect(() => parseSaveJson("{")).toThrow("JSON-сохранением");
+  expect(() => parseSaveJson("{")).toThrow("error.fileNotJson");
   expect(() => parseSaveJson(JSON.stringify({ schemaVersion: 3 }))).toThrow(
-    "новой версией",
+    "error.newerFile",
   );
   expect(() => parseSaveJson(JSON.stringify({ ...game, coins: -1 }))).toThrow(
-    "поврежден",
+    "error.fileInvalid",
   );
 });
 
@@ -250,7 +254,10 @@ it("rolls back both current and backup when an import write fails", async () => 
 
   await expect(
     repo.importSave(imported, await repo.getImportSnapshot()),
-  ).rejects.toThrow("Quota exceeded");
+  ).rejects.toMatchObject({
+    text: { key: "error.import" },
+    cause: { message: "Quota exceeded" },
+  });
   putSpy.mockRestore();
   expect(await repo.load(NOW)).toEqual({ game: original, recovery: false });
   expect(await read(name, "backup")).toBeUndefined();
@@ -293,7 +300,7 @@ it("refuses a local revision with no safe room for an import and preserves it", 
   await replace(name, "current", current);
   const snapshot = await repo.getImportSnapshot();
   await expect(repo.importSave(freshGame(NOW), snapshot)).rejects.toThrow(
-    "почти исчерпан",
+    "error.counterNearlyFull",
   );
   expect(await read(name, "current")).toEqual(current);
   await repo.close();
@@ -342,13 +349,13 @@ it("rejects import when a future-schema record is in the backup", async () => {
   const current = (await repo.load(NOW)).game;
   const future = { ...current, schemaVersion: 3 };
   await replace(name, "backup", future);
-  await expect(repo.getImportSnapshot()).rejects.toThrow("новой версией");
+  await expect(repo.getImportSnapshot()).rejects.toThrow("error.newerSave");
   await expect(
     repo.importSave(current, {
       current: { kind: "valid", revision: current.revision },
       backup: { kind: "missing" },
     }),
-  ).rejects.toThrow("новой версией");
+  ).rejects.toThrow("error.newerSave");
   expect(await read(name, "current")).toEqual(current);
   expect(await read(name, "backup")).toEqual(future);
   await repo.close();
@@ -437,8 +444,7 @@ it("does not mention an import when an ordinary action meets a newer save", asyn
   await otherTab.getState().load();
   await otherTab.getState().dispatch({ type: "pet" });
   await store.getState().dispatch({ type: "feed" });
-  expect(store.getState().error).toContain("Дом изменился в другой вкладке");
-  expect(store.getState().error).not.toContain("импорт");
+  expect(store.getState().error).toEqual({ key: "error.conflict" });
   await repo.close();
   await otherRepo.close();
 });
@@ -449,11 +455,9 @@ it("explains an unreadable save in plain words instead of validator output", asy
   const { game } = await repo.load(NOW);
   await replace(name, "current", { broken: "primary" });
   await replace(name, "backup", { broken: "backup" });
-  await expect(repo.load(NOW)).rejects.toThrow(
-    "Сохранение повреждено, исправной резервной копии нет. Данные не изменены.",
-  );
+  await expect(repo.load(NOW)).rejects.toThrow("error.unreadable");
   await replace(name, "backup", { ...game, schemaVersion: 3 });
-  await expect(repo.load(NOW)).rejects.toThrow("новой версией");
+  await expect(repo.load(NOW)).rejects.toThrow("error.newerBackup");
   expect(await read(name, "current")).toEqual({ broken: "primary" });
   await repo.close();
 });

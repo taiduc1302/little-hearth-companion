@@ -62,6 +62,10 @@ h3 {
   font-weight: 500;
   line-height: 1.2;
 }
+/* Georgia lacks most Vietnamese letters; mixing fallback glyphs looks broken. */
+:lang(vi) :is(h1, h2, h3, .brand, .empty-album p) {
+  font-family: "Palatino Linotype", "Noto Serif", "Times New Roman", serif;
+}
 h1 {
   font-size: 44px;
   letter-spacing: -1.6px;
@@ -723,6 +727,30 @@ dialog label {
 .setting-row strong {
   font-weight: 500;
   color: #738264;
+}
+.languages {
+  border: 0;
+  margin: 0 0 20px;
+  padding: 0;
+  min-width: 0;
+}
+.languages legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.languages > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.languages button {
+  padding: 8px 4px;
+  font-size: 13px;
+}
+.languages button[aria-pressed="true"] {
+  background: #e1ead9;
+  border-color: #597354;
 }
 .fallback-scene {
   position: relative;

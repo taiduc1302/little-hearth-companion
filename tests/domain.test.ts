@@ -68,7 +68,7 @@ describe("meaningful actions and time", () => {
       stats: { ...freshGame(NOW).stats, fullness: 95 },
     };
     expect(currentNudge(game).type).toBe("pet");
-    expect(currentNudge(game).title).toBe("Сосед уже сыт");
+    expect(currentNudge(game).id).toBe("fullPet");
     expect(currentNudge({ ...game, hasPetted: true }).type).toBe("corner");
   });
 

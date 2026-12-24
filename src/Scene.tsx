@@ -8,6 +8,7 @@ import {
   type Ticker,
 } from "pixi.js";
 import type { Game, Story } from "./domain";
+import { useLanguage } from "./i18n";
 import { feedTreatY } from "./sceneMotion";
 
 type Props = {
@@ -18,6 +19,7 @@ type Props = {
   onPet: () => void;
 };
 export function Scene(props: Props) {
+  const { t } = useLanguage();
   const host = useRef<HTMLDivElement>(null);
   const live = useRef(props);
   const [fallback, setFallback] = useState(false);
@@ -281,13 +283,16 @@ export function Scene(props: Props) {
       ref={host}
       data-testid="room-scene"
       role="img"
-      aria-label={`Комната питомца ${props.game.name}. ${props.game.corner === "reading" ? "Уголок с книгой и лампой." : props.game.corner === "meadow" ? "Уголок с растениями и ковриком." : "Уютная комната у леса."}`}
+      aria-label={t("scene.label", {
+        name: props.game.name,
+        corner: t(`scene.${props.game.corner}`),
+      })}
     >
       {fallback && (
         <div className="fallback-scene">
           <img src="/assets/room.svg" alt="" />
           <img className="fallback-pet" src="/assets/pet.svg" alt="" />
-          <span>Упрощённый вид · все действия доступны ниже</span>
+          <span>{t("scene.fallback")}</span>
         </div>
       )}
     </div>
