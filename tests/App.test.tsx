@@ -309,3 +309,19 @@ it("refuses an import from a stale tab before asking and lets the player reconfi
   await repo.close();
   await otherRepo.close();
 });
+
+it("shows how to touch the pet until it has been petted, and a full pet declines food", async () => {
+  const repo = new IndexedDbRepository(`ui-touch-${crypto.randomUUID()}`);
+  const store = createGameStore(repo);
+  render(<App store={store} />);
+  await screen.findByRole("region", { name: "Дом питомца" });
+  const hint = "Нажмите или проведите, чтобы погладить";
+  expect(screen.getByText(hint)).toBeTruthy();
+  await store.getState().dispatch({ type: "pet" });
+  await waitFor(() => expect(screen.queryByText(hint)).toBeNull());
+  await store.getState().dispatch({ type: "feed" });
+  expect(store.getState().effect).toBe("feed");
+  await store.getState().dispatch({ type: "feed" });
+  expect(store.getState().effect).toBe("full");
+  await repo.close();
+});

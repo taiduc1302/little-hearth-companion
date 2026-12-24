@@ -206,6 +206,7 @@ export const en: Catalogue = {
   "scene.bare": "A cozy room by the woods.",
   "scene.reading": "A corner with a book and a lamp.",
   "scene.meadow": "A corner with plants and a mat.",
+  "scene.touch": "Tap or stroke to pet",
   "scene.fallback": "Simplified view · every action is available below",
 
   "message.welcome": "You are always welcome here.",

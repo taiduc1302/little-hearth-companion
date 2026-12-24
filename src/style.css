@@ -226,6 +226,21 @@ a {
   overflow: hidden;
   line-height: 0;
 }
+.touch-hint {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  background: #fbf8e9e0;
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+  color: #626a52;
+  pointer-events: none;
+}
 .scene canvas {
   display: block;
   width: 100%;

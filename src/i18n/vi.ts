@@ -206,6 +206,7 @@ export const vi: Catalogue = {
   "scene.bare": "Căn phòng ấm cúng bên rừng.",
   "scene.reading": "Góc có quyển sách và ngọn đèn.",
   "scene.meadow": "Góc có cây xanh và tấm thảm.",
+  "scene.touch": "Chạm hoặc vuốt để vuốt ve bé",
   "scene.fallback": "Chế độ đơn giản · mọi thao tác đều có ở bên dưới",
 
   "message.welcome": "Ở đây luôn chào đón bạn.",

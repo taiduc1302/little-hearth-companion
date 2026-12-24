@@ -72,7 +72,8 @@ export function createGameStore(
           game: saved,
           message: result.message,
           story: result.story,
-          effect: command.type,
+          // A pet that is already full declines the treat instead of eating it.
+          effect: result.message.key === "message.full" ? "full" : command.type,
           effectId: get().effectId + 1,
         });
       } catch (error) {

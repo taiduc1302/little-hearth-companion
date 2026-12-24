@@ -195,6 +195,12 @@ export function App({ store }: { store: GameStore }) {
                 story={story}
                 onPet={() => void dispatch({ type: "pet" })}
               />
+              {!game.hasPetted && (
+                // Screen readers and keyboards have the button below instead.
+                <p className="touch-hint" aria-hidden="true">
+                  {t("scene.touch")}
+                </p>
+              )}
               {game.workshop.artwork && (
                 <div className="displayed-art">
                   <Postcard {...game.workshop.artwork} />
