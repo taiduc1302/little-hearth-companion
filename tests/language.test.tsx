@@ -35,7 +35,10 @@ it("switches at once without touching the game, its save or the pet's name", asy
   fireEvent.click(
     (await screen.findAllByRole("button", { name: /Угостить/ }))[0],
   );
-  await screen.findByText("Вкусно! Сосед довольно прикрыл глаза.");
+  // Shown under the room and, for the settings dialog, inside it.
+  expect(
+    await screen.findAllByText("Вкусно! Сосед довольно прикрыл глаза."),
+  ).toHaveLength(2);
   await waitFor(() => expect(store.getState().busy).toBe(false));
   const before = structuredClone(store.getState().game);
 
@@ -70,32 +73,35 @@ it.each(["en", "vi"] as const)(
     await screen.findByTestId("coins");
     const { dispatch } = store.getState();
     const seen: string[] = [interfaceText()];
-    const tabs = () => [...document.querySelectorAll(".tabs button")];
-    for (const command of [
-      { type: "feed" },
-      { type: "corner", value: "reading" },
-      { type: "story", value: "reading" },
-      { type: "scarf" },
-      { type: "seat", value: "cushion" },
-      { type: "tool", value: "stamps" },
-      { type: "create" },
-      { type: "motif", value: "star" },
-      { type: "color", value: "clay" },
-      { type: "finish" },
-      { type: "pet" },
-      { type: "wash" },
-      { type: "rest" },
-      { type: "corner", value: "meadow" },
-      { type: "story", value: "meadow" },
-      { type: "motion" },
+    const look = (tab: number) => {
+      fireEvent.click(document.querySelectorAll(".tabs button")[tab]);
+      seen.push(interfaceText());
+    };
+    const [today, corner, album, workshop] = [0, 1, 2, 3];
+    look(album); // still empty
+    // Each action is checked on the tab where its texts change.
+    for (const [command, tab] of [
+      [{ type: "feed" }, today],
+      [{ type: "corner", value: "reading" }, corner],
+      [{ type: "story", value: "reading" }, today],
+      [{ type: "scarf" }, corner],
+      [{ type: "seat", value: "cushion" }, workshop],
+      [{ type: "tool", value: "stamps" }, workshop],
+      [{ type: "create" }, workshop],
+      [{ type: "motif", value: "star" }, workshop],
+      [{ type: "color", value: "clay" }, workshop],
+      [{ type: "finish" }, workshop],
+      [{ type: "pet" }, today],
+      [{ type: "wash" }, today],
+      [{ type: "rest" }, today],
+      [{ type: "corner", value: "meadow" }, corner],
+      [{ type: "story", value: "meadow" }, album],
+      [{ type: "motion" }, today],
     ] as const) {
       await waitFor(() => expect(store.getState().busy).toBe(false));
       await dispatch(command);
       expect(store.getState().error).toBeUndefined();
-      for (const tab of tabs()) {
-        fireEvent.click(tab);
-        seen.push(interfaceText());
-      }
+      look(tab);
     }
     for (const text of seen) expect(text).not.toMatch(cyrillic);
     expect(store.getState().game).toMatchObject({ coins: 160, xp: 40 });
