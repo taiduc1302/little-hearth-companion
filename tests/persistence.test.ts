@@ -353,3 +353,107 @@ it("rejects import when a future-schema record is in the backup", async () => {
   expect(await read(name, "backup")).toEqual(future);
   await repo.close();
 });
+
+it("binds import consent to the revision the store has shown", async () => {
+  const name = unique();
+  const repo = new IndexedDbRepository(name);
+  const otherRepo = new IndexedDbRepository(name);
+  const store = createGameStore(repo, () => NOW);
+  const otherTab = createGameStore(otherRepo, () => NOW);
+  await store.getState().load();
+  await otherTab.getState().load();
+  await otherTab.getState().dispatch({ type: "pet" });
+
+  await expect(store.getState().getImportSnapshot()).rejects.toBeInstanceOf(
+    SaveConflict,
+  );
+  await store.getState().load();
+  await expect(store.getState().getImportSnapshot()).resolves.toMatchObject({
+    current: { kind: "valid", revision: 1 },
+  });
+  await repo.close();
+  await otherRepo.close();
+});
+
+it("refuses an import offered for a recovery that another tab already finished", async () => {
+  const name = unique();
+  const repo = new IndexedDbRepository(name);
+  const otherRepo = new IndexedDbRepository(name);
+  const { game } = await repo.load(NOW);
+  await repo.save(applyCommand(game, { type: "feed" }, NOW).game, 0);
+  await replace(name, "current", { broken: true });
+  const store = createGameStore(repo, () => NOW);
+  await store.getState().load();
+  expect(store.getState().recovery).toBe(true);
+  await expect(store.getState().getImportSnapshot()).resolves.toMatchObject({
+    current: { kind: "invalid" },
+  });
+
+  const otherTab = createGameStore(otherRepo, () => NOW);
+  await otherTab.getState().load();
+  await otherTab.getState().recover();
+  await expect(store.getState().getImportSnapshot()).rejects.toBeInstanceOf(
+    SaveConflict,
+  );
+  await repo.close();
+  await otherRepo.close();
+});
+
+it("does not replace a readable save that this tab failed to open", async () => {
+  const repo = new IndexedDbRepository(unique());
+  await repo.load(NOW);
+  const store = createGameStore(repo, () => NOW);
+  vi.spyOn(repo, "load").mockRejectedValueOnce(new Error("Временный сбой"));
+  await store.getState().load();
+  expect(store.getState().game).toBeUndefined();
+  await expect(store.getState().getImportSnapshot()).rejects.toBeInstanceOf(
+    SaveConflict,
+  );
+  await repo.close();
+});
+
+it("reports a confirmed import that meets a save in progress instead of dropping it", async () => {
+  const repo = new IndexedDbRepository(unique());
+  const store = createGameStore(repo, () => NOW);
+  await store.getState().load();
+  const file = JSON.stringify({ ...store.getState().game!, name: "Из файла" });
+  const snapshot = await store.getState().getImportSnapshot();
+  const saving = store.getState().dispatch({ type: "pet" });
+  await expect(
+    store.getState().importSave(file, snapshot),
+  ).rejects.toBeInstanceOf(SaveConflict);
+  await saving;
+  expect(store.getState().game).toMatchObject({ name: "Мох", revision: 1 });
+  await repo.close();
+});
+
+it("does not mention an import when an ordinary action meets a newer save", async () => {
+  const name = unique();
+  const repo = new IndexedDbRepository(name);
+  const otherRepo = new IndexedDbRepository(name);
+  const store = createGameStore(repo, () => NOW);
+  const otherTab = createGameStore(otherRepo, () => NOW);
+  await store.getState().load();
+  await otherTab.getState().load();
+  await otherTab.getState().dispatch({ type: "pet" });
+  await store.getState().dispatch({ type: "feed" });
+  expect(store.getState().error).toContain("Дом изменился в другой вкладке");
+  expect(store.getState().error).not.toContain("импорт");
+  await repo.close();
+  await otherRepo.close();
+});
+
+it("explains an unreadable save in plain words instead of validator output", async () => {
+  const name = unique();
+  const repo = new IndexedDbRepository(name);
+  const { game } = await repo.load(NOW);
+  await replace(name, "current", { broken: "primary" });
+  await replace(name, "backup", { broken: "backup" });
+  await expect(repo.load(NOW)).rejects.toThrow(
+    "Сохранение повреждено, исправной резервной копии нет. Данные не изменены.",
+  );
+  await replace(name, "backup", { ...game, schemaVersion: 3 });
+  await expect(repo.load(NOW)).rejects.toThrow("новой версией");
+  expect(await read(name, "current")).toEqual({ broken: "primary" });
+  await repo.close();
+});

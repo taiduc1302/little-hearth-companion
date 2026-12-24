@@ -46,7 +46,8 @@ export function Scene(props: Props) {
       }
       detachTicker?.();
       try {
-        app.destroy(true, { children: true, texture: false });
+        // `true` would also clear Pixi's global pools and break another live scene.
+        app.destroy({ removeView: true }, { children: true, texture: false });
       } catch {
         // Initialization can fail before Pixi has created a renderer.
       }

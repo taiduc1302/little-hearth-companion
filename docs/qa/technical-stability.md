@@ -51,3 +51,17 @@ The browser exercised the file-input change handler using browser-created `File`
 - The application still stores progress only in the browser's IndexedDB; there is no cloud synchronization.
 - A physical browser quota-exceeded condition was not induced in Edge; the repository test suite covers rollback after a deterministic IndexedDB write failure. The Edge conflict scenario used a second transaction on the same origin during the prompt (not a separate OS tab); repository tests use two independent IndexedDB connections.
 - The repository-wide Prettier check still reports the 11 unchanged CRLF worktree files listed above; their exact committed base contents pass Prettier.
+
+## Second follow-up (2026-12-23)
+
+Found while re-checking the coordinator review against `59b6a2c`, each covered by a regression test that failed before the fix:
+
+- **Stale tab import (review item 1).** The transaction compared the snapshot taken when the file was chosen, but that snapshot was never compared with the state on screen. A tab showing an old revision could therefore confirm an import over newer progress from another tab. The store now refuses the snapshot unless it matches the displayed revision and recovery state, before any confirmation is shown. The player reloads and confirms again.
+- A confirmed import that met a save already in progress was dropped without a message; it now reports the conflict.
+- The conflict text for ordinary actions no longer mentions an import.
+- **Load error text (review item 3).** With both copies unreadable, the recovery screen printed raw validator output. It now explains the situation in one sentence. A future-version backup is named as such.
+- **Renderer cleanup (review item 5).** `app.destroy(true)` also cleared Pixi's global pools, so releasing one scene broke rendering in another live scene (`Cannot read properties of null (reading 'clear')`). Only the scene's own renderer and canvas are released now.
+
+Browser evidence (Chromium via Playwright, Vite dev server, two tabs on one origin): stale import showed no confirmation and kept the newer save; after a reload the same file imported once, revision 1 to 2, with the newer save as backup. Four real mount/unmount cycles released four WebGL contexts, left no canvas behind, and the game's own scene stayed alive with an empty error log.
+
+The 11 formatting failures listed above appear only in a CRLF checkout. With LF files `format:check` passes on this branch.

@@ -1,7 +1,9 @@
 import { createStore } from "zustand/vanilla";
 import { applyCommand, type Command, type Game, type Story } from "./domain";
 import {
+  ImportConflict,
   parseSaveJson,
+  snapshotMatchesView,
   type ImportSnapshot,
   type SaveRepository,
 } from "./persistence";
@@ -91,9 +93,15 @@ export function createGameStore(
         set({ busy: false });
       }
     },
-    getImportSnapshot: async () => repository.getImportSnapshot(),
+    getImportSnapshot: async () => {
+      const snapshot = await repository.getImportSnapshot();
+      // Consent covers only the state on screen, not one saved elsewhere since.
+      if (!snapshotMatchesView(snapshot, get())) throw new ImportConflict();
+      return snapshot;
+    },
     importSave: async (text, expected) => {
-      if (get().busy) return;
+      // The player has already confirmed, so never drop the import silently.
+      if (get().busy) throw new ImportConflict();
       set({ busy: true, error: undefined });
       try {
         const imported = parseSaveJson(text);

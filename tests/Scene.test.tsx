@@ -116,10 +116,11 @@ it("releases the initialized Pixi app when an asset fails to load", async () => 
 
   expect(await screen.findByText(/Упрощённый вид/)).toBeTruthy();
   await waitFor(() =>
-    expect(pixi.destroy).toHaveBeenCalledWith(expect.anything(), true, {
-      children: true,
-      texture: false,
-    }),
+    expect(pixi.destroy).toHaveBeenCalledWith(
+      expect.anything(),
+      { removeView: true },
+      { children: true, texture: false },
+    ),
   );
   expect(pixi.destroy).toHaveBeenCalledOnce();
 });
@@ -189,4 +190,27 @@ it("removes its canvas, ticker callback, and visibility listener on unmount and 
   expect(pixi.destroy).toHaveBeenCalledTimes(2);
   addListener.mockRestore();
   removeListener.mockRestore();
+});
+
+it("keeps shared Pixi resources when a late scene is released beside a live one", async () => {
+  let finishInit!: () => void;
+  pixi.init.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finishInit = resolve;
+      }),
+  );
+  const first = render(<Scene {...props} />);
+  first.unmount();
+  const second = render(<Scene {...props} />);
+  await waitFor(() => expect(pixi.tickerAdd).toHaveBeenCalledOnce());
+  finishInit();
+  await waitFor(() => expect(pixi.destroy).toHaveBeenCalledOnce());
+  const rendererOptions = pixi.destroy.mock.calls[0][1];
+  expect(rendererOptions).not.toBe(true);
+  expect(rendererOptions).not.toHaveProperty("releaseGlobalResources", true);
+  expect(document.querySelector('[data-testid="room-scene"] canvas')).not.toBe(
+    null,
+  );
+  second.unmount();
 });

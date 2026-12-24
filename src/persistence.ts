@@ -1,6 +1,13 @@
 import { freshGame, parseGame, type Game } from "./domain";
 
 export class SaveConflict extends Error {
+  constructor(
+    message = "Дом изменился в другой вкладке. Загрузите последнее сохранение.",
+  ) {
+    super(message);
+  }
+}
+export class ImportConflict extends SaveConflict {
   constructor() {
     super(
       "Дом изменился в другой вкладке. Загрузите последнее сохранение и подтвердите импорт ещё раз.",
@@ -45,6 +52,20 @@ const sameSnapshot = (a: ImportSnapshot, b: ImportSnapshot) =>
   a.backup.kind === b.backup.kind &&
   (a.backup.kind !== "valid" ||
     (b.backup.kind === "valid" && a.backup.revision === b.backup.revision));
+
+/** Whether the stored records are still the ones the player is looking at. */
+export const snapshotMatchesView = (
+  { current, backup }: ImportSnapshot,
+  view: { game?: Game; recovery: boolean },
+): boolean => {
+  if (!view.game) return current.kind !== "valid" && backup.kind !== "valid";
+  const shown = view.recovery ? backup : current;
+  return (
+    shown.kind === "valid" &&
+    shown.revision === view.game.revision &&
+    !(view.recovery && current.kind === "valid")
+  );
+};
 
 const nextRevision = (revision: number) => {
   if (revision >= Number.MAX_SAFE_INTEGER)
@@ -134,7 +155,17 @@ export class IndexedDbRepository implements SaveRepository {
             try {
               result = { game: parseGame(current.result), recovery: false };
             } catch {
-              result = { game: parseGame(backup.result), recovery: true };
+              if (newerVersion(backup.result))
+                throw new Error(
+                  "Резервная копия создана новой версией. Она не будет перезаписана.",
+                );
+              try {
+                result = { game: parseGame(backup.result), recovery: true };
+              } catch {
+                throw new Error(
+                  "Сохранение повреждено, исправной резервной копии нет. Данные не изменены.",
+                );
+              }
             }
           }
         } catch (error) {
@@ -277,7 +308,7 @@ export class IndexedDbRepository implements SaveRepository {
             current: snapshotRecord(current.result),
             backup: snapshotRecord(backup.result),
           };
-          if (!sameSnapshot(actual, expected)) throw new SaveConflict();
+          if (!sameSnapshot(actual, expected)) throw new ImportConflict();
           let previousCurrent: Game | undefined;
           let previousBackup: Game | undefined;
           try {
