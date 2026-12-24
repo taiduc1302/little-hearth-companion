@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   advance,
   applyCommand,
+  currentNudge,
   freshGame,
   gameDay,
   parseGame,
@@ -25,6 +26,52 @@ function firstReading() {
   );
 }
 describe("meaningful actions and time", () => {
+  it("offers a gentle next step through care, story and creative play", () => {
+    let game = freshGame(NOW);
+    expect(currentNudge(game).type).toBe("feed");
+
+    game = command(game, { type: "feed" });
+    expect(currentNudge(game).type).toBe("corner");
+
+    game = command(game, { type: "corner", value: "reading" });
+    expect(currentNudge(game).type).toBe("story");
+
+    game = command(game, { type: "story", value: "reading" });
+    expect(currentNudge(game).type).toBe("workshop");
+
+    for (const action of [
+      { type: "seat", value: "cushion" },
+      { type: "tool", value: "pencils" },
+      { type: "create" },
+      { type: "motif", value: "leaf" },
+      { type: "color", value: "sage" },
+      { type: "finish" },
+    ] as const)
+      game = command(game, action);
+
+    expect(currentNudge(game).type).toBe("corner");
+    expect(game.coins).toBe(140);
+    expect(game.xp).toBe(20);
+  });
+
+  it("suggests the relevant care action for each corner without forcing a timer", () => {
+    let game = command(freshGame(NOW), { type: "corner", value: "reading" });
+    expect(currentNudge(game).type).toBe("feed");
+    game = command(game, { type: "corner", value: "meadow" });
+    expect(currentNudge(game).type).toBe("pet");
+    expect(game.habits.meadow).toEqual([]);
+  });
+
+  it("offers a non-feed alternative while fullness is genuinely high", () => {
+    const game = {
+      ...freshGame(NOW),
+      stats: { ...freshGame(NOW).stats, fullness: 95 },
+    };
+    expect(currentNudge(game).type).toBe("pet");
+    expect(currentNudge(game).title).toBe("Сосед уже сыт");
+    expect(currentNudge({ ...game, hasPetted: true }).type).toBe("corner");
+  });
+
   it("requires both care and the right corner", () => {
     const fresh = freshGame(NOW);
     expect(() => command(fresh, { type: "story", value: "reading" })).toThrow();
