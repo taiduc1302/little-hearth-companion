@@ -265,7 +265,7 @@ export function App({ store }: { store: GameStore }) {
               ))}
             </div>
             <p className="feedback" aria-live="polite" key={effectId}>
-              {say(message)}
+              {say(error ?? message)}
             </p>
           </section>
           <aside className="journal" aria-label={t("tabs.region")}>
@@ -298,7 +298,7 @@ export function App({ store }: { store: GameStore }) {
             {tab === "workshop" && (
               <>
                 <p className="workshop-feedback" role="status">
-                  {say(message)}
+                  {say(error ?? message)}
                 </p>
                 <Workshop game={game} disabled={disabled} dispatch={dispatch} />
               </>

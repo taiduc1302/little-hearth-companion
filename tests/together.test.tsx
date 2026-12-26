@@ -265,6 +265,14 @@ it("keeps the progress of the other tab, in the language of this one", async () 
   expect((await screen.findByRole("alert")).textContent).toContain(
     "Дом изменился в другой вкладке",
   );
+  // On a small screen the notice is far above the buttons, so they say it too.
+  const besideButtons = () =>
+    document.querySelector(".home-card .feedback")!.textContent;
+  expect(besideButtons()).toContain("Дом изменился в другой вкладке");
+  openTab(3);
+  expect(document.querySelector(".workshop-feedback")!.textContent).toBe(
+    besideButtons(),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Настройки" }));
   fireEvent.click(languageButton("English"));
   expect(screen.getByRole("alert").textContent).toContain(
