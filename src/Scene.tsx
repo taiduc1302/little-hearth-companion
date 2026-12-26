@@ -85,7 +85,7 @@ export function Scene(props: Props) {
           return;
         }
         const [roomTexture, petTextures] = await Promise.all([
-          Assets.load("/assets/room.svg"),
+          Assets.load("assets/room.svg"),
           loadPetTextures(),
         ]);
         if (disposed) {
@@ -284,8 +284,8 @@ export function Scene(props: Props) {
     >
       {fallback && (
         <div className="fallback-scene">
-          <img src="/assets/room.svg" alt="" />
-          <img className="fallback-pet" src="/assets/pet.svg" alt="" />
+          <img src="assets/room.svg" alt="" />
+          <img className="fallback-pet" src="assets/pet.svg" alt="" />
           <span>{t("scene.fallback")}</span>
         </div>
       )}

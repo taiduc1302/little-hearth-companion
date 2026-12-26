@@ -483,11 +483,11 @@ export function App({ store }: { store: GameStore }) {
                 {game.memories.map((memory) => (
                   <article className="memory" key={memory.id}>
                     <div className={`memory-picture ${memory.id}`}>
-                      <img src="/assets/pet.svg" alt="" />
+                      <img src="assets/pet.svg" alt="" />
                       {memory.scarf && (
                         <img
                           className="memory-scarf"
-                          src="/assets/scarf.svg"
+                          src="assets/scarf.svg"
                           alt=""
                         />
                       )}

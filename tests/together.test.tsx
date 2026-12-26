@@ -317,3 +317,28 @@ it.each(["feed", "rest", "story"] as const)(
     await reopened.close();
   },
 );
+
+it.each([false, true])(
+  "finds its pictures in any folder of a site (simplified view: %s)",
+  async (broken) => {
+    pixi.broken = broken;
+    const name = unique();
+    await records(name, oldSave);
+    const repo = new IndexedDbRepository(name);
+    render(<App store={createGameStore(repo)} />);
+    await screen.findByTestId("coins");
+    if (broken) await screen.findByText(/Упрощённый вид/);
+    else await sceneIsLive();
+    openTab(2);
+    const shown = [...document.images].map((img) => img.getAttribute("src")!);
+    const folder = "https://example.org/some/folder/";
+    for (const address of [...pixi.pictures, ...shown].map(
+      (src) => new URL(src, folder).href,
+    ))
+      expect(address.startsWith("data:") || address.startsWith(folder)).toBe(
+        true,
+      );
+    expect(shown).toHaveLength(broken ? 4 : 2);
+    await repo.close();
+  },
+);
