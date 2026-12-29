@@ -10,6 +10,8 @@ export const vi: Catalogue = {
   "app.version": (p) => `Bản thử 0.2 · ${p.xp} XP · không quảng cáo`,
   "app.footer": "Không cần vội. Ở đây luôn có người chờ bạn.",
 
+  "pet.name": "Rêu",
+
   "loading.opening": "Đang mở cửa ngôi nhà nhỏ…",
   "loading.failed": "Không mở được nhà của bạn. Bản lưu chưa bị thay thế.",
   "loading.retry": "Thử lại",

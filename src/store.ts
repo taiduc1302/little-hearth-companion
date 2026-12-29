@@ -1,6 +1,7 @@
 import { createStore } from "zustand/vanilla";
 import { applyCommand, type Command, type Game, type Story } from "./domain";
 import { asGameError } from "./errors";
+import { nameNewPet, settleLanguage } from "./i18n";
 import type { Message } from "./i18n/types";
 import {
   ImportConflict,
@@ -45,7 +46,8 @@ export function createGameStore(
       if (get().busy) return;
       set({ busy: true, error: undefined });
       try {
-        const loaded = await repository.load(now());
+        const loaded = await repository.load(now(), nameNewPet);
+        settleLanguage();
         set({
           ...loaded,
           story: undefined,

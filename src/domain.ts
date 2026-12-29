@@ -137,11 +137,11 @@ export const parseGame = (value: unknown): Game => {
   }
   return StateSchema.parse(value);
 };
-export const freshGame = (now: number): Game =>
+export const freshGame = (now: number, name = "Мох"): Game =>
   parseGame({
     schemaVersion: 1,
     revision: 0,
-    name: "Мох",
+    name,
     corner: "bare",
     scarf: false,
     reducedMotion: false,

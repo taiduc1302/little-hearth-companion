@@ -1,12 +1,13 @@
 import "fake-indexeddb/auto";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 import { cleanup } from "@testing-library/react";
-import { DEFAULT_LANGUAGE, languageStore } from "../src/i18n";
+import { languageStore } from "../src/i18n";
 
+// Unless a test says otherwise, it is the first visit of a Russian browser.
+beforeEach(() => languageStore.setState({ lang: "ru", settled: false }));
 afterEach(() => {
   cleanup();
   localStorage.clear();
-  languageStore.setState({ lang: DEFAULT_LANGUAGE });
 });
 HTMLDialogElement.prototype.showModal = function () {
   this.setAttribute("open", "");

@@ -68,7 +68,7 @@ describe("message catalogues", () => {
       if (path.endsWith("/i18n/ru.ts") || path.endsWith("/i18n/types.ts"))
         continue;
       // The pet's starting name is player data, not interface text.
-      expect(cyrillic.test(text.replace('name: "Мох"', "")), path).toBe(false);
+      expect(cyrillic.test(text.replace('name = "Мох"', "")), path).toBe(false);
     }
   });
 
@@ -100,9 +100,9 @@ describe("language preference", () => {
     return (await import("../src/i18n")).languageStore;
   }
 
-  it("starts in Russian and remembers an explicit choice", async () => {
+  it("starts in the language of the browser and remembers an explicit choice", async () => {
     const first = await fresh();
-    expect(first.getState().lang).toBe("ru");
+    expect(first.getState().lang).toBe("en");
     first.getState().setLang("vi");
     expect(localStorage.getItem(LANGUAGE_KEY)).toBe("vi");
     expect((await fresh()).getState().lang).toBe("vi");
@@ -110,7 +110,7 @@ describe("language preference", () => {
 
   it("ignores a value it does not know", async () => {
     localStorage.setItem(LANGUAGE_KEY, "toString");
-    expect((await fresh()).getState().lang).toBe("ru");
+    expect((await fresh()).getState().lang).toBe("en");
   });
 
   it("still switches when browser storage is blocked", async () => {
@@ -119,8 +119,8 @@ describe("language preference", () => {
     };
     vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
     const store = await fresh();
-    expect(store.getState().lang).toBe("ru");
-    store.getState().setLang("en");
     expect(store.getState().lang).toBe("en");
+    store.getState().setLang("vi");
+    expect(store.getState().lang).toBe("vi");
   });
 });

@@ -11,6 +11,8 @@ export const en: Catalogue = {
   "app.version": (p) => `Prototype 0.2 · ${p.xp} XP · no ads`,
   "app.footer": "No rush. You are always welcome here.",
 
+  "pet.name": "Moss",
+
   "loading.opening": "Opening the door to a little home…",
   "loading.failed":
     "Your home could not be opened. Your save was not replaced.",

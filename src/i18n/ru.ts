@@ -14,6 +14,9 @@ export const ru = {
     `Прототип 0.2 · ${p.xp} XP · без рекламы`,
   "app.footer": "Никуда не спешим. Вас здесь ждут.",
 
+  /** Only for a new game; from then on the name belongs to the player. */
+  "pet.name": "Мох",
+
   "loading.opening": "Открываем дверь в маленький дом…",
   "loading.failed": "Не удалось открыть ваш дом. Сохранение не заменено.",
   "loading.retry": "Попробовать снова",

@@ -22,7 +22,8 @@ export type ImportSnapshot = {
   backup: SaveRecordSnapshot;
 };
 export interface SaveRepository {
-  load(now: number): Promise<Loaded>;
+  /** `nameNewPet` is called only when this home has no save yet. */
+  load(now: number, nameNewPet?: () => string): Promise<Loaded>;
   save(game: Game, expectedRevision: number): Promise<Game>;
   recover(expectedRevision: number): Promise<Game>;
   getImportSnapshot(): Promise<ImportSnapshot>;
@@ -124,7 +125,7 @@ export class IndexedDbRepository implements SaveRepository {
     });
     return this.connection;
   }
-  async load(now: number): Promise<Loaded> {
+  async load(now: number, nameNewPet?: () => string): Promise<Loaded> {
     const db = await this.open();
     return new Promise((resolve, reject) => {
       // A readwrite transaction makes first launch safe even across two tabs.
@@ -137,7 +138,7 @@ export class IndexedDbRepository implements SaveRepository {
       backup.onsuccess = () => {
         try {
           if (current.result === undefined && backup.result === undefined) {
-            const game = freshGame(now);
+            const game = freshGame(now, nameNewPet?.());
             store.put(game, "current");
             result = { game, recovery: false };
           } else {
