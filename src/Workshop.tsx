@@ -1,4 +1,5 @@
 import type { Artwork, Command, Game } from "./domain";
+import { useLanguage } from "./i18n";
 
 export function Postcard({
   motif,
@@ -7,11 +8,15 @@ export function Postcard({
   motif: "leaf" | "star" | null;
   color: "sage" | "clay" | null;
 }) {
+  const { t } = useLanguage();
   return (
     <svg
       viewBox="0 0 240 160"
       role="img"
-      aria-label={`Открытка: ${motif === "leaf" ? "лист" : motif === "star" ? "звезда" : "чистый лист"}, ${color === "sage" ? "шалфей" : color === "clay" ? "глина" : "без цвета"}`}
+      aria-label={t("postcard.label", {
+        motif: t(motif ? `postcard.${motif}` : "postcard.blank"),
+        color: t(color ? `postcard.${color}` : "postcard.noColor"),
+      })}
     >
       <rect
         x="3"
@@ -53,10 +58,10 @@ export function Postcard({
   );
 }
 export function ArtworkLabel({ artwork }: { artwork: Artwork }) {
+  const { t, date } = useLanguage();
   return (
     <p>
-      Авторы: {artwork.name} и вы ·{" "}
-      {new Date(artwork.at).toLocaleDateString("ru")}
+      {t("workshop.authors", { name: artwork.name, date: date(artwork.at) })}
     </p>
   );
 }
@@ -70,55 +75,41 @@ export function Workshop({
   dispatch: (command: Command) => Promise<void>;
 }) {
   const w = game.workshop;
+  const { t } = useLanguage();
   return (
     <div className="panel workshop">
-      <p className="eyebrow">ВЕЩЬ, КОТОРУЮ ВЫ СОЗДАЛИ</p>
-      <h2>Мастерская открыток</h2>
-      <p>
-        Устройтесь рядом. Выберите рисунок и цвет — сосед оставит на бумаге след
-        лапки.
-      </p>
+      <p className="eyebrow">{t("workshop.eyebrow")}</p>
+      <h2>{t("workshop.title")}</h2>
+      <p>{t("workshop.intro")}</p>
       <fieldset disabled={disabled}>
-        <legend>1. Где устроимся?</legend>
+        <legend>{t("workshop.seat")}</legend>
         <div className="choices">
-          {(
-            [
-              ["cushion", "Мягкая подушка"],
-              ["stool", "Деревянный табурет"],
-            ] as const
-          ).map(([value, label]) => (
+          {(["cushion", "stool"] as const).map((value) => (
             <button
               key={value}
               aria-pressed={w.seat === value}
               onClick={() => void dispatch({ type: "seat", value })}
             >
-              {label}
+              {t(`workshop.seat.${value}`)}
             </button>
           ))}
         </div>
       </fieldset>
       <fieldset disabled={disabled}>
-        <legend>2. Чем рисуем?</legend>
+        <legend>{t("workshop.tool")}</legend>
         <div className="choices">
-          {(
-            [
-              ["pencils", "Карандаши"],
-              ["stamps", "Штампы"],
-            ] as const
-          ).map(([value, label]) => (
+          {(["pencils", "stamps"] as const).map((value) => (
             <button
               key={value}
               aria-pressed={w.tool === value}
               onClick={() => void dispatch({ type: "tool", value })}
             >
-              {label}
+              {t(`workshop.tool.${value}`)}
             </button>
           ))}
         </div>
       </fieldset>
-      <p className="muted">
-        Все материалы бесплатны. Любая пара подходит для обоих рисунков.
-      </p>
+      <p className="muted">{t("workshop.free")}</p>
       {!w.draft ? (
         <>
           <button
@@ -126,77 +117,74 @@ export function Workshop({
             disabled={disabled || w.seat === "none" || w.tool === "none"}
             onClick={() => void dispatch({ type: "create" })}
           >
-            Взять чистый лист
+            {t("workshop.start")}
           </button>
           {(w.seat === "none" || w.tool === "none") && (
-            <p>Сначала выберите место и материалы.</p>
+            <p>{t("workshop.startHelp")}</p>
           )}
         </>
       ) : (
-        <section aria-label="Текущая открытка">
+        <section aria-label={t("workshop.draft")}>
           <Postcard {...w.draft} />
           <fieldset disabled={disabled}>
-            <legend>3. Что нарисуем?</legend>
+            <legend>{t("workshop.motif")}</legend>
             <div className="choices">
               <button
                 aria-pressed={w.draft.motif === "leaf"}
                 onClick={() => void dispatch({ type: "motif", value: "leaf" })}
               >
-                Лист
+                {t("workshop.motif.leaf")}
               </button>
               <button
                 aria-pressed={w.draft.motif === "star"}
                 onClick={() => void dispatch({ type: "motif", value: "star" })}
               >
-                Звезда
+                {t("workshop.motif.star")}
               </button>
             </div>
           </fieldset>
           <fieldset disabled={disabled || !w.draft.motif}>
-            <legend>4. Добавим цвет</legend>
+            <legend>{t("workshop.color")}</legend>
             <div className="choices">
               <button
                 aria-pressed={w.draft.color === "sage"}
                 onClick={() => void dispatch({ type: "color", value: "sage" })}
               >
-                Шалфей
+                {t("workshop.color.sage")}
               </button>
               <button
                 aria-pressed={w.draft.color === "clay"}
                 onClick={() => void dispatch({ type: "color", value: "clay" })}
               >
-                Глина
+                {t("workshop.color.clay")}
               </button>
             </div>
           </fieldset>
-          <p>Черновик сохраняется после каждого шага.</p>
+          <p>{t("workshop.autosave")}</p>
           <button
             className="primary"
             disabled={disabled || !w.draft.motif || !w.draft.color}
             onClick={() => void dispatch({ type: "finish" })}
           >
-            Поставить открытку дома
+            {t("workshop.finish")}
           </button>
           <button
             className="text-button"
             disabled={disabled}
             onClick={() => void dispatch({ type: "cancel" })}
           >
-            Отложить этот лист
+            {t("workshop.cancel")}
           </button>
         </section>
       )}
       {w.artwork && (
-        <section aria-label="Готовая открытка">
-          <h3>На вашей выставке</h3>
+        <section aria-label={t("workshop.done")}>
+          <h3>{t("workshop.shown")}</h3>
           <Postcard {...w.artwork} />
           <ArtworkLabel artwork={w.artwork} />
         </section>
       )}
-      <p className="footnote">
-        Дома выставлена одна работа. Новая готовая открытка заменит прежнюю. За
-        повторы нет монет или XP — только ваши идеи.
-      </p>
+      <p className="footnote">{t("workshop.footnote")}</p>
     </div>
   );
 }
@@ -208,11 +196,15 @@ export function Workbench({
   seat: Game["workshop"]["seat"];
   tool: Game["workshop"]["tool"];
 }) {
+  const { t } = useLanguage();
   return (
     <svg
       viewBox="0 0 250 170"
       role="img"
-      aria-label={`Мастерская: ${seat === "cushion" ? "подушка" : "табурет"}, ${tool === "pencils" ? "карандаши" : tool === "stamps" ? "штампы" : "без материалов"}`}
+      aria-label={t("workbench.label", {
+        seat: t(seat === "cushion" ? "workbench.cushion" : "workbench.stool"),
+        tool: t(`workbench.${tool}`),
+      })}
     >
       <ellipse
         cx="140"

@@ -12,7 +12,7 @@
     "test:watch": "vitest",
     "format": "prettier --write src tests *.json *.ts *.html",
     "format:check": "prettier --check src tests *.json *.ts *.html",
-    "check": "pnpm typecheck && pnpm test && pnpm format:check && pnpm build"
+    "check": "node --run typecheck && node --run test && node --run format:check && node --run build"
   },
   "dependencies": {
     "pixi.js": "^8.0.0",

@@ -62,6 +62,10 @@ h3 {
   font-weight: 500;
   line-height: 1.2;
 }
+/* Georgia lacks most Vietnamese letters; mixing fallback glyphs looks broken. */
+:lang(vi) :is(h1, h2, h3, .brand, .empty-album p) {
+  font-family: "Palatino Linotype", "Noto Serif", "Times New Roman", serif;
+}
 h1 {
   font-size: 44px;
   letter-spacing: -1.6px;
@@ -221,6 +225,22 @@ a {
   background: #e6dcc3;
   overflow: hidden;
   line-height: 0;
+}
+.touch-hint {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  background: #fbf8e9e0;
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+  color: #626a52;
+  pointer-events: none;
 }
 .scene canvas {
   display: block;
@@ -421,6 +441,28 @@ meter::-moz-meter-bar {
   text-align: center;
   padding: 22px 16px;
   margin-bottom: 12px;
+}
+.nudge-card {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0 22px;
+  padding: 17px;
+  border: 1px solid #dfe3d2;
+  border-radius: 15px;
+  background:
+    radial-gradient(ellipse at 92% 8%, #e8eddc 0, transparent 46%), #f7f5e9;
+}
+.nudge-card .eyebrow {
+  margin-bottom: 7px;
+}
+.nudge-card h3 {
+  font-size: 19px;
+}
+.nudge-card p:not(.eyebrow) {
+  margin-top: 5px;
+  color: #727967;
+  font-size: 11px;
+  line-height: 1.6;
 }
 .story-symbol {
   font-size: 30px;
@@ -701,6 +743,30 @@ dialog label {
 .setting-row strong {
   font-weight: 500;
   color: #738264;
+}
+.languages {
+  border: 0;
+  margin: 0 0 20px;
+  padding: 0;
+  min-width: 0;
+}
+.languages legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.languages > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.languages button {
+  padding: 8px 4px;
+  font-size: 13px;
+}
+.languages button[aria-pressed="true"] {
+  background: #e1ead9;
+  border-color: #597354;
 }
 .fallback-scene {
   position: relative;
@@ -1014,4 +1080,10 @@ dialog label {
   left: 44%;
   right: auto;
   top: 19%;
+}
+@media (max-width: 420px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 20px;
+  }
 }

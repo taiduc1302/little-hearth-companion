@@ -1,29 +1,9 @@
 import { z } from "zod";
+import { GameError } from "./errors";
+import type { Message } from "./i18n/types";
 
-export const CORNERS = {
-  bare: { name: "Новый дом", description: "Здесь начнётся ваша история." },
-  reading: {
-    name: "Уголок историй",
-    description: "Лампа, книга и время друг для друга.",
-  },
-  meadow: { name: "Тихий сад", description: "Мягкий коврик и шорох листьев." },
-} as const;
-export const STORIES = {
-  reading: {
-    title: "Ещё одну страничку",
-    text: "Он придвинулся к книге и положил лапу на страницу. Кажется, у этой истории теперь два читателя.",
-    hint: "Угостите соседа и выберите «Уголок историй».",
-    habit: "Любитель историй",
-  },
-  meadow: {
-    title: "Можно просто быть рядом",
-    text: "Листья тихо зашуршали. Маленький сосед устроился рядом — и ничего больше не нужно было делать.",
-    hint: "Погладьте соседа и выберите «Тихий сад».",
-    habit: "Ценитель тишины",
-  },
-} as const;
-export type Corner = keyof typeof CORNERS;
-export type Story = keyof typeof STORIES;
+export type Story = "reading" | "meadow";
+export type Corner = "bare" | Story;
 const timestamp = z.number().int().min(0).max(8.64e15);
 const stat = z.number().min(0).max(100);
 const dayList = z
@@ -157,11 +137,11 @@ export const parseGame = (value: unknown): Game => {
   }
   return StateSchema.parse(value);
 };
-export const freshGame = (now: number): Game =>
+export const freshGame = (now: number, name = "Мох"): Game =>
   parseGame({
     schemaVersion: 1,
     revision: 0,
-    name: "Мох",
+    name,
     corner: "bare",
     scarf: false,
     reducedMotion: false,
@@ -199,13 +179,50 @@ export function canStory(game: Game, story: Story): boolean {
   );
 }
 
+export type Nudge = {
+  type: "feed" | "pet" | "corner" | "story" | "workshop";
+  /** Names the text: `nudge.<id>.title` and `nudge.<id>.detail`. */
+  id:
+    | "fullCorner"
+    | "fullPet"
+    | "firstFeed"
+    | "chooseCorner"
+    | "feedToRead"
+    | "petToRest"
+    | "shareStory"
+    | "makeCard"
+    | "changeMood";
+};
+
+export function currentNudge(
+  game: Game,
+  fullness = game.stats.fullness,
+): Nudge {
+  if (!game.hasFed && fullness >= 90)
+    return game.hasPetted
+      ? { type: "corner", id: "fullCorner" }
+      : { type: "pet", id: "fullPet" };
+  if (game.corner === "bare")
+    return game.hasFed
+      ? { type: "corner", id: "chooseCorner" }
+      : { type: "feed", id: "firstFeed" };
+  if (game.corner === "reading" && !game.hasFed)
+    return { type: "feed", id: "feedToRead" };
+  if (game.corner === "meadow" && !game.hasPetted)
+    return { type: "pet", id: "petToRest" };
+  if (!game.memories.some((memory) => memory.id === game.corner))
+    return { type: "story", id: "shareStory" };
+  if (!game.workshop.artwork) return { type: "workshop", id: "makeCard" };
+  return { type: "corner", id: "changeMood" };
+}
+
 export function applyCommand(
   previous: Game,
   command: Command,
   now: number,
-): { game: Game; message: string; story?: Story } {
+): { game: Game; message: Message; story?: Story } {
   const game = structuredClone(advance(parseGame(previous), now));
-  let message = "";
+  let message: Message;
   let story: Story | undefined;
   const raise = (key: keyof Game["stats"], by: number) => {
     game.stats[key] = Math.min(100, game.stats[key] + by);
@@ -213,40 +230,39 @@ export function applyCommand(
   switch (command.type) {
     case "seat":
       game.workshop.seat = command.value;
-      message = "Место готово. Оба варианта одинаково удобны.";
+      message = { key: "message.seat" };
       break;
     case "tool":
       game.workshop.tool = command.value;
-      message = "Материалы на месте. Можно творить вместе.";
+      message = { key: "message.tool" };
       break;
     case "create":
       if (game.workshop.seat === "none" || game.workshop.tool === "none")
-        throw new Error("Выберите место и материалы в мастерской.");
+        throw new GameError({ key: "error.needWorkspace" });
       if (game.workshop.draft)
-        throw new Error("Сначала закончите или отложите текущий рисунок.");
+        throw new GameError({ key: "error.draftExists" });
       game.workshop.draft = { motif: null, color: null };
-      message = "Сосед придерживает бумагу. Что нарисуем?";
+      message = { key: "message.create" };
       break;
     case "motif":
-      if (!game.workshop.draft)
-        throw new Error("Сначала возьмите чистый лист.");
+      if (!game.workshop.draft) throw new GameError({ key: "error.needPaper" });
       game.workshop.draft.motif = command.value;
-      message = "Появился контур. Сосед следит за вашей рукой.";
+      message = { key: "message.motif" };
       break;
     case "color":
       if (!game.workshop.draft?.motif)
-        throw new Error("Сначала выберите рисунок.");
+        throw new GameError({ key: "error.needMotif" });
       game.workshop.draft.color = command.value;
-      message = "Сосед добавил маленькую точку своей лапой.";
+      message = { key: "message.color" };
       break;
     case "cancel":
       game.workshop.draft = null;
-      message = "Лист отложен. Готовая открытка осталась на месте.";
+      message = { key: "message.cancel" };
       break;
     case "finish": {
       const draft = game.workshop.draft;
       if (!draft?.motif || !draft.color)
-        throw new Error("Выберите рисунок и цвет.");
+        throw new GameError({ key: "error.needMotifAndColor" });
       game.workshop.artwork = {
         motif: draft.motif,
         color: draft.color,
@@ -254,52 +270,51 @@ export function applyCommand(
         at: game.lastSeen,
       };
       game.workshop.draft = null;
-      message = "Ваша открытка теперь дома. Можно сделать новую в любое время.";
+      message = { key: "message.finish" };
       break;
     }
     case "name":
       game.name = command.value.trim();
-      message = `Теперь вашего соседа зовут ${game.name}.`;
+      message = { key: "message.name", params: { name: game.name } };
       break;
     case "feed":
-      if (game.stats.fullness >= 90)
-        message = "Сосед уже сыт. Можно просто посидеть рядом.";
+      if (game.stats.fullness >= 90) message = { key: "message.full" };
       else {
         raise("fullness", 25);
         game.hasFed = true;
-        message = "Вкусно! Сосед довольно прикрыл глаза.";
+        message = { key: "message.feed" };
       }
       break;
     case "pet":
       raise("joy", 10);
       game.hasPetted = true;
-      message = "Он потянулся навстречу вашей ладони.";
+      message = { key: "message.pet" };
       break;
     case "wash":
       raise("cleanliness", 35);
-      message = "Чистые лапки — и можно снова исследовать дом.";
+      message = { key: "message.wash" };
       break;
     case "rest":
       raise("energy", 15);
-      message = "Небольшая передышка. Здесь можно никуда не спешить.";
+      message = { key: "message.rest" };
       break;
     case "corner":
       game.corner = command.value;
-      message = `Дома теперь ${CORNERS[command.value].name.toLowerCase()}.`;
+      message = { key: `message.corner.${command.value}` };
       break;
     case "scarf":
       game.scarf = !game.scarf;
-      message = game.scarf
-        ? "Мягкий шарф очень ему идёт."
-        : "Шарф аккуратно убран.";
+      message = {
+        key: game.scarf ? "message.scarfOn" : "message.scarfOff",
+      };
       break;
     case "motion":
       game.reducedMotion = !game.reducedMotion;
-      message = "Настройка движения сохранена.";
+      message = { key: "message.motion" };
       break;
     case "story": {
       if (!canStory(game, command.value))
-        throw new Error(STORIES[command.value].hint);
+        throw new GameError({ key: `story.${command.value}.hint` });
       story = command.value;
       const seen = game.memories.some((memory) => memory.id === story);
       if (!seen) {
@@ -316,9 +331,7 @@ export function applyCommand(
       const days = game.habits[story];
       if (days.length < 3 && (days.length === 0 || day > days[days.length - 1]))
         days.push(day);
-      message = seen
-        ? "Знакомый момент. Можно пережить его ещё раз."
-        : "Воспоминание сохранено. +20 монет и +20 XP.";
+      message = { key: seen ? "message.storyAgain" : "message.storyNew" };
       break;
     }
     default: {

@@ -1,0 +1,92 @@
+{
+  "current": {
+    "schemaVersion": 2,
+    "revision": 14,
+    "name": "Мой Pip",
+    "corner": "reading",
+    "scarf": true,
+    "reducedMotion": false,
+    "stats": {
+      "fullness": 41.60000000000002,
+      "energy": 55.80000000000001,
+      "joy": 45.80000000000001,
+      "cleanliness": 62.899999999999935
+    },
+    "lastSeen": 1789474380000,
+    "hasFed": true,
+    "hasPetted": false,
+    "coins": 140,
+    "xp": 20,
+    "memories": [
+      {
+        "id": "reading",
+        "name": "Мой Pip",
+        "scarf": true,
+        "at": 1789387440000
+      }
+    ],
+    "habits": {
+      "reading": [20710, 20711],
+      "meadow": []
+    },
+    "workshop": {
+      "seat": "stool",
+      "tool": "stamps",
+      "draft": {
+        "motif": "leaf",
+        "color": null
+      },
+      "artwork": {
+        "motif": "star",
+        "color": "clay",
+        "name": "Мой Pip",
+        "at": 1789387800000
+      }
+    }
+  },
+  "backup": {
+    "schemaVersion": 2,
+    "revision": 13,
+    "name": "Мой Pip",
+    "corner": "reading",
+    "scarf": true,
+    "reducedMotion": false,
+    "stats": {
+      "fullness": 41.633333333333354,
+      "energy": 55.81666666666668,
+      "joy": 45.81666666666668,
+      "cleanliness": 62.90833333333327
+    },
+    "lastSeen": 1789474320000,
+    "hasFed": true,
+    "hasPetted": false,
+    "coins": 140,
+    "xp": 20,
+    "memories": [
+      {
+        "id": "reading",
+        "name": "Мой Pip",
+        "scarf": true,
+        "at": 1789387440000
+      }
+    ],
+    "habits": {
+      "reading": [20710, 20711],
+      "meadow": []
+    },
+    "workshop": {
+      "seat": "stool",
+      "tool": "stamps",
+      "draft": {
+        "motif": null,
+        "color": null
+      },
+      "artwork": {
+        "motif": "star",
+        "color": "clay",
+        "name": "Мой Pip",
+        "at": 1789387800000
+      }
+    }
+  }
+}

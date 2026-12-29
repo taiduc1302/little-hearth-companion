@@ -1,24 +1,38 @@
 import { createStore } from "zustand/vanilla";
 import { applyCommand, type Command, type Game, type Story } from "./domain";
-import type { SaveRepository } from "./persistence";
+import { asGameError } from "./errors";
+import { nameNewPet, settleLanguage } from "./i18n";
+import type { Message } from "./i18n/types";
+import {
+  ImportConflict,
+  parseSaveJson,
+  snapshotMatchesView,
+  type ImportSnapshot,
+  type SaveRepository,
+} from "./persistence";
 
 type Store = {
   game?: Game;
   busy: boolean;
-  error?: string;
+  error?: Message;
   recovery: boolean;
-  message: string;
+  message: Message;
   effect?: string;
   story?: Story;
   effectId: number;
   load: () => Promise<void>;
   dispatch: (command: Command) => Promise<void>;
   recover: () => Promise<void>;
+  getImportSnapshot: () => Promise<ImportSnapshot>;
+  importSave: (text: string, expected: ImportSnapshot) => Promise<void>;
+  fail: (cause: unknown) => void;
 };
-const errorText = (error: unknown) =>
-  error instanceof Error
-    ? error.message
-    : "Сохранение недоступно. Попробуйте ещё раз.";
+const errorText = (cause: unknown): Message => {
+  const error = asGameError(cause, { key: "error.storage" });
+  // The player reads a plain sentence; the technical reason stays findable.
+  if (error.cause) console.error(error.cause);
+  return error.text;
+};
 export function createGameStore(
   repository: SaveRepository,
   now = () => Date.now(),
@@ -26,20 +40,21 @@ export function createGameStore(
   return createStore<Store>((set, get) => ({
     busy: false,
     recovery: false,
-    message: "Здесь вам всегда рады.",
+    message: { key: "message.welcome" },
     effectId: 0,
     load: async () => {
       if (get().busy) return;
       set({ busy: true, error: undefined });
       try {
-        const loaded = await repository.load(now());
+        const loaded = await repository.load(now(), nameNewPet);
+        settleLanguage();
         set({
           ...loaded,
           story: undefined,
           effect: undefined,
-          message: loaded.recovery
-            ? "Найден резерв. Для продолжения подтвердите восстановление."
-            : "Ваш маленький дом на месте.",
+          message: {
+            key: loaded.recovery ? "message.backupFound" : "message.loaded",
+          },
         });
       } catch (error) {
         set({ error: errorText(error) });
@@ -59,7 +74,8 @@ export function createGameStore(
           game: saved,
           message: result.message,
           story: result.story,
-          effect: command.type,
+          // A pet that is already full declines the treat instead of eating it.
+          effect: result.message.key === "message.full" ? "full" : command.type,
           effectId: get().effectId + 1,
         });
       } catch (error) {
@@ -77,7 +93,7 @@ export function createGameStore(
         set({
           game: restored,
           recovery: false,
-          message: "Предыдущее сохранение восстановлено.",
+          message: { key: "message.recovered" },
         });
       } catch (error) {
         set({ error: errorText(error) });
@@ -85,6 +101,34 @@ export function createGameStore(
         set({ busy: false });
       }
     },
+    getImportSnapshot: async () => {
+      const snapshot = await repository.getImportSnapshot();
+      // Consent covers only the state on screen, not one saved elsewhere since.
+      if (!snapshotMatchesView(snapshot, get())) throw new ImportConflict();
+      return snapshot;
+    },
+    importSave: async (text, expected) => {
+      // The player has already confirmed, so never drop the import silently.
+      if (get().busy) throw new ImportConflict();
+      set({ busy: true, error: undefined });
+      try {
+        const imported = parseSaveJson(text);
+        const saved = await repository.importSave(imported, expected);
+        set({
+          game: saved,
+          recovery: false,
+          message: { key: "message.imported" },
+          effect: undefined,
+          story: undefined,
+          effectId: get().effectId + 1,
+        });
+      } catch (error) {
+        set({ error: errorText(error) });
+      } finally {
+        set({ busy: false });
+      }
+    },
+    fail: (cause) => set({ error: errorText(cause) }),
   }));
 }
 export type GameStore = ReturnType<typeof createGameStore>;

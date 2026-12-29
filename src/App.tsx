@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
-import {
-  advance,
-  canStory,
-  CORNERS,
-  level,
-  STORIES,
-  type Story,
-} from "./domain";
+import { advance, canStory, currentNudge, level, type Story } from "./domain";
 import { Workshop, Postcard, Workbench } from "./Workshop";
 import { Scene } from "./Scene";
 import type { GameStore } from "./store";
+import { parseSaveJson } from "./persistence";
+import { asGameError, GameError } from "./errors";
+import { useLanguage } from "./i18n";
+import { LanguagePicker } from "./LanguagePicker";
 
 export function App({ store }: { store: GameStore }) {
   const {
@@ -26,6 +23,11 @@ export function App({ store }: { store: GameStore }) {
     load,
     recover,
   } = useStore(store);
+  const { lang, t, say, date } = useLanguage();
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = t("app.title");
+  }, [lang]);
   const [tab, setTab] = useState<"home" | "corner" | "album" | "workshop">(
     "home",
   );
@@ -33,6 +35,7 @@ export function App({ store }: { store: GameStore }) {
   const [clock, setClock] = useState(Date.now());
   const [settings, setSettings] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const importInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     void load();
   }, [load]);
@@ -52,22 +55,54 @@ export function App({ store }: { store: GameStore }) {
     if (settings) dialog.current?.showModal();
     else dialog.current?.close();
   }, [settings]);
+  const importSave = async (file?: File) => {
+    if (!file) return;
+    try {
+      if (file.size > 1_000_000)
+        throw new GameError({ key: "error.fileTooLarge" });
+      const text = await file.text();
+      parseSaveJson(text);
+      const snapshot = await store.getState().getImportSnapshot();
+      if (window.confirm(t("settings.confirmImport"))) {
+        await store.getState().importSave(text, snapshot);
+      }
+    } catch (cause) {
+      store
+        .getState()
+        .fail(asGameError(cause, { key: "error.fileUnreadable" }));
+    }
+  };
   if (!game)
     return (
       <main className="loading">
         <span className="brand-mark">✳</span>
-        <h1>Тихолесье</h1>
-        <p>
-          {error
-            ? "Не удалось открыть ваш дом. Сохранение не заменено."
-            : "Открываем дверь в маленький дом…"}
-        </p>
+        <h1>{t("app.name")}</h1>
+        <p>{t(error ? "loading.failed" : "loading.opening")}</p>
         {error && (
           <>
-            <p role="alert">{error}</p>
+            <p role="alert">{say(error)}</p>
             <button onClick={() => void load()} disabled={busy}>
-              Попробовать снова
+              {t("loading.retry")}
             </button>
+            <button
+              onClick={() => importInput.current?.click()}
+              disabled={busy}
+            >
+              {t("loading.import")}
+            </button>
+            <input
+              ref={importInput}
+              data-testid="import-save"
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                void importSave(file);
+              }}
+            />
+            <LanguagePicker />
           </>
         )}
       </main>
@@ -76,6 +111,7 @@ export function App({ store }: { store: GameStore }) {
   const disabled = busy || recovery;
   const currentStory = game.corner === "bare" ? undefined : game.corner;
   const ready = currentStory && canStory(game, currentStory);
+  const nudge = currentNudge(game, shown.stats.fullness);
   const exportSave = () => {
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(game, null, 2)], { type: "application/json" }),
@@ -92,14 +128,15 @@ export function App({ store }: { store: GameStore }) {
         <a className="brand" href="#home" onClick={() => setTab("home")}>
           <span className="brand-mark">✳</span>
           <span>
-            тихолесье<small>маленький сосед</small>
+            {t("app.brand")}
+            <small>{t("app.tagline")}</small>
           </span>
         </a>
         <div className="header-right">
-          <span className="chapter">ПЕРВАЯ ГЛАВА</span>
+          <span className="chapter">{t("app.chapter")}</span>
           <button
             className="icon-button"
-            aria-label="Настройки"
+            aria-label={t("settings.open")}
             onClick={() => setSettings(true)}
           >
             ⚙
@@ -109,48 +146,45 @@ export function App({ store }: { store: GameStore }) {
       <main id="home">
         <div className="intro">
           <div>
-            <p className="eyebrow">ВАШЕ МАЛЕНЬКОЕ МЕСТО</p>
-            <h1>Дома хорошо.</h1>
-            <p>Немного заботы. Немного тишины. И вы рядом.</p>
+            <p className="eyebrow">{t("intro.eyebrow")}</p>
+            <h1>{t("intro.title")}</h1>
+            <p>{t("intro.text")}</p>
           </div>
           <div className="wallet">
             <span aria-hidden="true">✦</span>
             <strong data-testid="coins">{game.coins}</strong>
-            <span>монет</span>
+            <span>{t("wallet.unit", { count: game.coins })}</span>
           </div>
         </div>
         {(error || recovery) && (
           <div className="notice" role="alert">
-            <p>
-              {error ??
-                "Основное сохранение повреждено. Показана резервная копия. Продолжение возможно после восстановления."}
-            </p>
+            <p>{error ? say(error) : t("notice.recovery")}</p>
             <button
               disabled={busy}
               onClick={() => void (recovery ? recover() : load())}
             >
-              {recovery
-                ? "Восстановить резерв"
-                : "Загрузить последнее сохранение"}
+              {t(recovery ? "notice.recover" : "notice.reload")}
             </button>
           </div>
         )}
         <div className="game-layout">
-          <section className="home-card" aria-label="Дом питомца">
+          <section className="home-card" aria-label={t("home.region")}>
             <div className="room-title">
               <div>
                 <span className="live-dot" />
                 <strong>{game.name}</strong>
-                <span className="level">Уровень {level(game)}</span>
+                <span className="level">
+                  {t("home.level", { level: level(game) })}
+                </span>
               </div>
               <span className="save-status" role="status">
                 {busy
-                  ? "Сохраняем…"
+                  ? t("save.busy")
                   : error
-                    ? "Изменение не сохранено"
+                    ? t("save.failed")
                     : recovery
-                      ? "Резервная копия"
-                      : "✓ Сохранено на устройстве"}
+                      ? t("save.backup")
+                      : t("save.done")}
               </span>
             </div>
             <div className="room-wrap">
@@ -161,6 +195,12 @@ export function App({ store }: { store: GameStore }) {
                 story={story}
                 onPet={() => void dispatch({ type: "pet" })}
               />
+              {!game.hasPetted && (
+                // Screen readers and keyboards have the button below instead.
+                <p className="touch-hint" aria-hidden="true">
+                  {t("scene.touch")}
+                </p>
+              )}
               {game.workshop.artwork && (
                 <div className="displayed-art">
                   <Postcard {...game.workshop.artwork} />
@@ -175,23 +215,23 @@ export function App({ store }: { store: GameStore }) {
                 </div>
               )}
               <div className="room-label">
-                {CORNERS[game.corner].name}
-                <span>Тихий день у леса</span>
+                {t(`corner.${game.corner}.name`)}
+                <span>{t("room.day")}</span>
               </div>
             </div>
             <div className="stats">
               {(
                 [
-                  ["fullness", "Сытость", "◒"],
-                  ["energy", "Энергия", "☀"],
-                  ["joy", "Радость", "♡"],
-                  ["cleanliness", "Чистота", "✧"],
+                  ["fullness", "◒"],
+                  ["energy", "☀"],
+                  ["joy", "♡"],
+                  ["cleanliness", "✧"],
                 ] as const
-              ).map(([key, label, icon]) => (
+              ).map(([key, icon]) => (
                 <div className="stat" key={key}>
                   <div>
                     <span>
-                      {icon} {label}
+                      {icon} {t(`stat.${key}`)}
                     </span>
                     <strong>{Math.round(shown.stats[key])}</strong>
                   </div>
@@ -199,7 +239,7 @@ export function App({ store }: { store: GameStore }) {
                     min="0"
                     max="100"
                     value={shown.stats[key]}
-                    aria-label={label}
+                    aria-label={t(`stat.${key}`)}
                   />
                 </div>
               ))}
@@ -207,100 +247,125 @@ export function App({ store }: { store: GameStore }) {
             <div className="actions">
               {(
                 [
-                  ["feed", "◒", "Угостить", "Бесплатно"],
-                  ["pet", "♡", "Погладить", "Быть рядом"],
-                  ["wash", "✧", "Умыть", "Чистые лапки"],
-                  ["rest", "☾", "Передохнуть", "Без спешки"],
+                  ["feed", "◒"],
+                  ["pet", "♡"],
+                  ["wash", "✧"],
+                  ["rest", "☾"],
                 ] as const
-              ).map(([type, icon, label, help]) => (
+              ).map(([type, icon]) => (
                 <button
                   key={type}
                   disabled={disabled}
                   onClick={() => void dispatch({ type })}
                 >
                   <span>{icon}</span>
-                  <strong>{label}</strong>
-                  <small>{help}</small>
+                  <strong>{t(`care.${type}`)}</strong>
+                  <small>{t(`care.${type}.help`)}</small>
                 </button>
               ))}
             </div>
             <p className="feedback" aria-live="polite" key={effectId}>
-              {message}
+              {say(error ?? message)}
             </p>
           </section>
-          <aside className="journal" aria-label="Занятия и воспоминания">
-            <nav className="tabs" aria-label="Ваш дом">
+          <aside className="journal" aria-label={t("tabs.region")}>
+            <nav className="tabs" aria-label={t("tabs.nav")}>
               <button
                 aria-pressed={tab === "home"}
                 onClick={() => setTab("home")}
               >
-                Сегодня
+                {t("tabs.home")}
               </button>
               <button
                 aria-pressed={tab === "corner"}
                 onClick={() => setTab("corner")}
               >
-                Уголок
+                {t("tabs.corner")}
               </button>
               <button
                 aria-pressed={tab === "album"}
                 onClick={() => setTab("album")}
               >
-                Альбом <span>{game.memories.length}</span>
+                {t("tabs.album")} <span>{game.memories.length}</span>
               </button>
               <button
                 aria-pressed={tab === "workshop"}
                 onClick={() => setTab("workshop")}
               >
-                Мастерская
+                {t("tabs.workshop")}
               </button>
             </nav>
             {tab === "workshop" && (
               <>
                 <p className="workshop-feedback" role="status">
-                  {message}
+                  {say(error ?? message)}
                 </p>
                 <Workshop game={game} disabled={disabled} dispatch={dispatch} />
               </>
             )}
             {tab === "home" && (
               <div className="panel">
-                <p className="eyebrow">МАЛЕНЬКИЕ ШАГИ</p>
-                <h2>Обживаемся вместе</h2>
+                <p className="eyebrow">{t("today.eyebrow")}</p>
+                <h2>{t("today.title")}</h2>
+                <section className="nudge-card" aria-label={t("nudge.region")}>
+                  <div>
+                    <p className="eyebrow">{t("nudge.eyebrow")}</p>
+                    <h3>{t(`nudge.${nudge.id}.title`)}</h3>
+                    <p>{t(`nudge.${nudge.id}.detail`)}</p>
+                  </div>
+                  <button
+                    className="primary"
+                    disabled={
+                      disabled ||
+                      (nudge.type === "feed" && shown.stats.fullness >= 90)
+                    }
+                    onClick={() => {
+                      if (nudge.type === "feed" || nudge.type === "pet") {
+                        void dispatch({ type: nudge.type });
+                      } else if (nudge.type === "story" && currentStory) {
+                        void dispatch({ type: "story", value: currentStory });
+                      } else {
+                        setTab(
+                          nudge.type === "workshop" ? "workshop" : "corner",
+                        );
+                      }
+                    }}
+                  >
+                    {nudge.type === "feed" || nudge.type === "pet"
+                      ? t(`care.${nudge.type}`)
+                      : t(`nudge.action.${nudge.type}`)}
+                  </button>
+                </section>
                 <button className="primary" onClick={() => setTab("workshop")}>
-                  {game.workshop.draft
-                    ? "Продолжить открытку"
-                    : "Создать открытку вместе"}
+                  {t(game.workshop.draft ? "today.draft" : "today.create")}
                 </button>
-                <p className="muted">
-                  Здесь нет срочных дел. Выберите то, что хочется сейчас.
-                </p>
+                <p className="muted">{t("today.calm")}</p>
                 <ol className="steps">
                   <li className={game.hasFed ? "done" : ""}>
                     <span>{game.hasFed ? "✓" : "1"}</span>
                     <div>
-                      <strong>Угостите соседа</strong>
-                      <small>Тёплый приём начинается с заботы.</small>
+                      <strong>{t("today.step.feed")}</strong>
+                      <small>{t("today.step.feed.help")}</small>
                     </div>
                   </li>
                   <li className={game.corner !== "bare" ? "done" : ""}>
                     <span>{game.corner !== "bare" ? "✓" : "2"}</span>
                     <div>
-                      <strong>Выберите свой уголок</strong>
-                      <small>Книга или шорох листьев?</small>
+                      <strong>{t("today.step.corner")}</strong>
+                      <small>{t("today.step.corner.help")}</small>
                     </div>
                   </li>
                   <li className={game.memories.length > 0 ? "done" : ""}>
                     <span>{game.memories.length > 0 ? "✓" : "3"}</span>
                     <div>
-                      <strong>Разделите маленький момент</strong>
-                      <small>Он останется в вашем альбоме.</small>
+                      <strong>{t("today.step.story")}</strong>
+                      <small>{t("today.step.story.help")}</small>
                     </div>
                   </li>
                 </ol>
                 {!currentStory ? (
                   <button className="primary" onClick={() => setTab("corner")}>
-                    Обустроить уголок <span>→</span>
+                    {t("today.arrange")} <span>→</span>
                   </button>
                 ) : (
                   <>
@@ -308,11 +373,13 @@ export function App({ store }: { store: GameStore }) {
                       <span className="story-symbol">
                         {currentStory === "reading" ? "▤" : "❋"}
                       </span>
-                      <h3>{STORIES[currentStory].title}</h3>
+                      <h3>{t(`story.${currentStory}.title`)}</h3>
                       <p>
-                        {ready
-                          ? CORNERS[currentStory].description
-                          : STORIES[currentStory].hint}
+                        {t(
+                          ready
+                            ? `corner.${currentStory}.description`
+                            : `story.${currentStory}.hint`,
+                        )}
                       </p>
                     </div>
                     <button
@@ -323,54 +390,49 @@ export function App({ store }: { store: GameStore }) {
                       }
                     >
                       {game.memories.some((m) => m.id === currentStory)
-                        ? "Пережить момент снова"
-                        : currentStory === "reading"
-                          ? "Почитать вместе"
-                          : "Посидеть вместе"}
+                        ? t("story.again")
+                        : t(`story.${currentStory}.action`)}
                     </button>
                   </>
                 )}
                 {story && (
                   <div className="story-result" aria-live="polite">
-                    <p className="eyebrow">ВАШ МОМЕНТ</p>
-                    <h3>{STORIES[story].title}</h3>
-                    <p>{STORIES[story].text}</p>
+                    <p className="eyebrow">{t("story.result")}</p>
+                    <h3>{t(`story.${story}.title`)}</h3>
+                    <p>{t(`story.${story}.text`)}</p>
                     <button
                       className="text-button"
                       onClick={() => setTab("album")}
                     >
-                      Открыть альбом →
+                      {t("story.openAlbum")}
                     </button>
                   </div>
                 )}
                 <div className="habit">
-                  <p className="eyebrow">ПРИВЫЧКИ ПОЯВЛЯЮТСЯ НЕ СПЕША</p>
+                  <p className="eyebrow">{t("habit.eyebrow")}</p>
                   {(["reading", "meadow"] as Story[]).map((id) => (
                     <div key={id}>
                       <span>
-                        {game.habits[id].length >= 3
-                          ? STORIES[id].habit
-                          : id === "reading"
-                            ? "Интерес к историям"
-                            : "Любовь к тишине"}
+                        {t(
+                          game.habits[id].length >= 3
+                            ? `story.${id}.habit`
+                            : `story.${id}.interest`,
+                        )}
                       </span>
-                      <small>{game.habits[id].length}/3 дней</small>
+                      <small>
+                        {t("habit.days", { count: game.habits[id].length })}
+                      </small>
                     </div>
                   ))}
-                  <p>
-                    Повторите занятие в три разных дня. Пропуск ничего не
-                    отнимает.
-                  </p>
+                  <p>{t("habit.note")}</p>
                 </div>
               </div>
             )}
             {tab === "corner" && (
               <div className="panel">
-                <p className="eyebrow">ДОМ С ВАШИМ ХАРАКТЕРОМ</p>
-                <h2>Уют — в деталях</h2>
-                <p className="muted">
-                  Оба уголка и шарф уже ваши. Меняйте их сколько хочется.
-                </p>
+                <p className="eyebrow">{t("corners.eyebrow")}</p>
+                <h2>{t("corners.title")}</h2>
+                <p className="muted">{t("corners.note")}</p>
                 {(["reading", "meadow"] as const).map((id) => (
                   <button
                     className={`corner-option ${game.corner === id ? "selected" : ""}`}
@@ -383,8 +445,8 @@ export function App({ store }: { store: GameStore }) {
                       {id === "reading" ? "▤" : "❋"}
                     </span>
                     <span>
-                      <strong>{CORNERS[id].name}</strong>
-                      <small>{CORNERS[id].description}</small>
+                      <strong>{t(`corner.${id}.name`)}</strong>
+                      <small>{t(`corner.${id}.description`)}</small>
                     </span>
                     <span>{game.corner === id ? "✓" : "+"}</span>
                   </button>
@@ -395,71 +457,64 @@ export function App({ store }: { store: GameStore }) {
                   aria-pressed={game.scarf}
                   onClick={() => void dispatch({ type: "scarf" })}
                 >
-                  <span>Мягкий глиняный шарф</span>
-                  <strong>{game.scarf ? "Снять" : "Надеть"}</strong>
+                  <span>{t("scarf.name")}</span>
+                  <strong>{t(game.scarf ? "scarf.off" : "scarf.on")}</strong>
                 </button>
                 <button className="primary" onClick={() => setTab("home")}>
-                  Вернуться к соседу →
+                  {t("corners.back")}
                 </button>
-                <p className="footnote">
-                  Другой уголок — другое совместное занятие.
-                </p>
+                <p className="footnote">{t("corners.footnote")}</p>
               </div>
             )}
             {tab === "album" && (
               <div className="panel">
-                <p className="eyebrow">ТО, ЧТО ОСТАНЕТСЯ С ВАМИ</p>
-                <h2>Наши воспоминания</h2>
+                <p className="eyebrow">{t("album.eyebrow")}</p>
+                <h2>{t("album.title")}</h2>
                 <p className="muted">
-                  {game.memories.length}/2 маленьких историй первой главы.
+                  {t("album.count", { count: game.memories.length })}
                 </p>
                 {game.memories.length === 0 && (
                   <div className="empty-album">
                     <span>▧</span>
-                    <p>Первая страничка пока пуста.</p>
-                    <small>
-                      Позаботьтесь о соседе, выберите уголок и проведите время
-                      вместе.
-                    </small>
+                    <p>{t("album.empty")}</p>
+                    <small>{t("album.emptyHelp")}</small>
                   </div>
                 )}
                 {game.memories.map((memory) => (
                   <article className="memory" key={memory.id}>
                     <div className={`memory-picture ${memory.id}`}>
-                      <img src="/assets/pet.svg" alt="" />
+                      <img src="assets/pet.svg" alt="" />
                       {memory.scarf && (
                         <img
                           className="memory-scarf"
-                          src="/assets/scarf.svg"
+                          src="assets/scarf.svg"
                           alt=""
                         />
                       )}
                       <span>{memory.id === "reading" ? "▤" : "❋"}</span>
                     </div>
                     <time dateTime={new Date(memory.at).toISOString()}>
-                      {new Date(memory.at).toLocaleDateString("ru", {
+                      {date(memory.at, {
                         day: "numeric",
                         month: "long",
                       })}
                     </time>
-                    <h3>{STORIES[memory.id].title}</h3>
+                    <h3>{t(`story.${memory.id}.title`)}</h3>
                     <p>
-                      {memory.name} · {CORNERS[memory.id].name}
-                      {memory.scarf ? " · в шарфе" : ""}
+                      {memory.name} · {t(`corner.${memory.id}.name`)}
+                      {memory.scarf ? ` · ${t("album.scarf")}` : ""}
                     </p>
-                    <small>{STORIES[memory.id].text}</small>
+                    <small>{t(`story.${memory.id}.text`)}</small>
                   </article>
                 ))}
-                <p className="footnote">
-                  Повторяйте любимые моменты. Воспоминания не исчезают.
-                </p>
+                <p className="footnote">{t("album.footnote")}</p>
               </div>
             )}
           </aside>
         </div>
         <footer>
-          <span>Никуда не спешим. Вас здесь ждут.</span>
-          <span>Прототип 0.2 · {game.xp} XP · без рекламы</span>
+          <span>{t("app.footer")}</span>
+          <span>{t("app.version", { xp: game.xp })}</span>
         </footer>
       </main>
       <dialog
@@ -468,22 +523,23 @@ export function App({ store }: { store: GameStore }) {
         onClose={() => setSettings(false)}
       >
         <div className="dialog-header">
-          <h2>Ваш маленький дом</h2>
+          <h2>{t("settings.title")}</h2>
           <button
             className="icon-button"
-            aria-label="Закрыть настройки"
+            aria-label={t("settings.close")}
             onClick={() => setSettings(false)}
           >
             ×
           </button>
         </div>
+        <LanguagePicker />
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void dispatch({ type: "name", value: name });
           }}
         >
-          <label htmlFor="pet-name">Как зовут соседа?</label>
+          <label htmlFor="pet-name">{t("settings.name")}</label>
           <div className="name-form">
             <input
               id="pet-name"
@@ -492,7 +548,9 @@ export function App({ store }: { store: GameStore }) {
               onChange={(e) => setName(e.target.value)}
               required
             />
-            <button disabled={disabled || !name.trim()}>Сохранить имя</button>
+            <button disabled={disabled || !name.trim()}>
+              {t("settings.saveName")}
+            </button>
           </div>
         </form>
         <button
@@ -501,22 +559,37 @@ export function App({ store }: { store: GameStore }) {
           disabled={disabled}
           onClick={() => void dispatch({ type: "motion" })}
         >
-          <span>Уменьшить движение</span>
-          <strong>{game.reducedMotion ? "Включено" : "Выключено"}</strong>
+          <span>{t("settings.motion")}</span>
+          <strong>
+            {t(game.reducedMotion ? "settings.on" : "settings.off")}
+          </strong>
         </button>
         <button className="setting-row" onClick={exportSave}>
-          Скачать копию сохранения <span>↓</span>
+          {t("settings.export")} <span>↓</span>
         </button>
-        <p className="muted">
-          Дом хранится в этом браузере. Очистка данных браузера удалит прогресс.
-          Копию можно сохранить в файл; загрузка файла в игру появится позже.
-        </p>
-        <p className="footnote">
-          Привычки: новый день начинается в 04:00 UTC. Повторять занятия каждый
-          день не обязательно.
-        </p>
+        <button
+          className="setting-row"
+          disabled={busy}
+          onClick={() => importInput.current?.click()}
+        >
+          {t("settings.import")} <span>↑</span>
+        </button>
+        <input
+          ref={importInput}
+          data-testid="import-save"
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            void importSave(file);
+          }}
+        />
+        <p className="muted">{t("settings.storage")}</p>
+        <p className="footnote">{t("settings.habits")}</p>
         <p className="feedback" aria-live="polite">
-          {error ?? message}
+          {say(error ?? message)}
         </p>
       </dialog>
     </div>
